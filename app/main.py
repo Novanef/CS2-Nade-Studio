@@ -18,6 +18,7 @@ import webview
 from core import api_base, plugin_client, storage
 from core.api_base import BrowseApi
 from core.capture import CaptureSession, new_lineup_dict, updated_lineup_fields
+from core.impact import ImpactTracker
 from core.models import Lineup
 from core.plugin_client import PluginUnavailableError
 
@@ -42,6 +43,10 @@ def _load_env_file(path: Path) -> None:
 _load_env_file(REPO_ROOT / ".env")
 
 capture_session = CaptureSession()
+# Point d'impact (voir core/impact.py) : armé après F9 (draft) ou après un test F6 /
+# une navigation vers un lineup sans impact, sondé par _poll_impact_loop().
+impact_tracker = ImpactTracker()
+IMPACT_POLL_INTERVAL_SECONDS = 0.5
 main_window: webview.Window | None = None
 overlay_window: webview.Window | None = None
 
@@ -110,6 +115,13 @@ class Api(BrowseApi):
             category=category,
             spawnPoint=spawnPoint,
         )
+        # start() est rappelé à chaque champ modifié du formulaire et ne garde le
+        # waypoint (donc l'impact en cours de suivi) que si carte/camp/spawn sont
+        # inchangés — sinon il n'y a plus rien à quoi rattacher un impact.
+        if draft.waypoint is None:
+            impact_tracker.disarm()
+        else:
+            impact_tracker.update_draft_grenade_type(grenadeType)
         set_overlay_status("ready")
         return self._draft_view(draft)
 
@@ -120,6 +132,7 @@ class Api(BrowseApi):
         if lineup is None:
             return {"status": "error", "message": "Lineup introuvable."}
         capture_session.start_edit(lineup)
+        impact_tracker.disarm()  # réarmé par une recapture F9
         set_overlay_status("ready")
         return {"status": "started"}
 
@@ -153,6 +166,7 @@ class Api(BrowseApi):
             )
             if sibling is not None and sibling.id != draft.editingLineupId:
                 capture_session.start_edit(sibling)
+                impact_tracker.disarm()
                 set_overlay_status("ready")
                 return self._draft_view(capture_session.draft)
 
@@ -168,6 +182,10 @@ class Api(BrowseApi):
             category=category,
             spawnPoint=spawnPoint,
         )
+        if draft.waypoint is None:
+            impact_tracker.disarm()
+        else:
+            impact_tracker.update_draft_grenade_type(grenadeType)
         return self._draft_view(draft)
 
     def teleport_to_spawn(self, spawnpoint_id: str) -> dict:
@@ -232,6 +250,7 @@ class Api(BrowseApi):
 
     def cancel_capture(self) -> dict:
         capture_session.cancel()
+        impact_tracker.disarm()
         set_overlay_status("idle")
         return {"status": "cancelled"}
 
@@ -252,6 +271,7 @@ class Api(BrowseApi):
             "spawnPoint": draft.spawnPoint,
             "waypoint": draft.waypoint.to_dict() if draft.waypoint else None,
             "editingLineupId": draft.editingLineupId,
+            "landingPosition": draft.landingPosition.to_dict() if draft.landingPosition else None,
         }
 
     def get_capture_draft(self) -> dict | None:
@@ -267,6 +287,7 @@ class Api(BrowseApi):
         if draft.editingLineupId is not None:
             updated = storage.update_lineup(draft.editingLineupId, **updated_lineup_fields(draft))
             capture_session.cancel()
+            impact_tracker.disarm()
             set_overlay_status("idle")
             if updated is None:
                 return {"status": "error", "message": "Lineup introuvable (supprimé entre-temps ?)."}
@@ -275,6 +296,7 @@ class Api(BrowseApi):
         lineup_dict = new_lineup_dict(draft, source="plugin_capture")
         storage.add_lineup(Lineup.from_dict(lineup_dict))
         capture_session.cancel()
+        impact_tracker.disarm()
         set_overlay_status("idle")
         return {"status": "saved", "lineup": lineup_dict}
 
@@ -320,6 +342,7 @@ def on_capture_hotkey() -> None:
         return
 
     if result["status"] == "captured":
+        _arm_impact_for_draft()
         set_overlay_status("captured")
     elif result["status"] == "no_player":
         set_overlay_status("error", "Aucun joueur trouvé sur le serveur")
@@ -331,6 +354,83 @@ def on_capture_hotkey() -> None:
             main_window.evaluate_js("window.onCaptureUpdated && window.onCaptureUpdated()")
         except Exception:
             pass
+
+
+def _current_detonation_sequence() -> int:
+    """Seuil à l'armement du suivi d'impact : seules les détonations postérieures
+    comptent (un lancer fait avant F9/F6 ne doit jamais devenir l'impact)."""
+    try:
+        detonation = plugin_client.get_last_detonation()
+    except PluginUnavailableError:
+        return 0
+    return detonation["sequence"] if detonation else 0
+
+
+def _arm_impact_for_draft() -> None:
+    draft = capture_session.draft
+    if draft is None:
+        return
+    impact_tracker.arm_for_draft(draft.grenadeType, _current_detonation_sequence())
+
+
+def _arm_impact_for_lineup(lineup_id: str) -> bool:
+    """Après un test F6 / une navigation : n'arme que si le lineup n'a pas encore
+    d'impact — un impact existant ne change que par une recapture F9 en édition."""
+    lineup = storage.get_lineup(lineup_id)
+    if lineup is None:
+        return False
+    return impact_tracker.arm_for_lineup(
+        lineup.id,
+        lineup.grenadeType,
+        has_landing=lineup.landingPosition is not None,
+        baseline_sequence=_current_detonation_sequence(),
+    )
+
+
+def _notify_main_window(js: str) -> None:
+    if main_window is None:
+        return
+    try:
+        main_window.evaluate_js(js)
+    except Exception:
+        pass
+
+
+def _poll_impact_once():
+    """Un tour de sondage : applique la dernière détonation si elle devient un
+    point d'impact. Renvoie l'ImpactAction appliquée, ou None."""
+    if not impact_tracker.is_armed:
+        return None
+    try:
+        detonation = plugin_client.get_last_detonation()
+    except PluginUnavailableError:
+        return None
+
+    action = impact_tracker.on_detonation(detonation)
+    if action is None:
+        return None
+
+    if action.target == "draft":
+        if capture_session.draft is None:
+            return None
+        capture_session.draft.landingPosition = action.position
+        _notify_main_window("window.onCaptureUpdated && window.onCaptureUpdated()")
+    else:
+        storage.update_lineup(action.lineup_id, landingPosition=action.position)
+        _notify_main_window("window.onLibraryChanged && window.onLibraryChanged()")
+    set_overlay_status("captured", "Impact enregistré")
+    return action
+
+
+def _poll_impact_loop() -> None:
+    while not _stop_overlay_polling.is_set():
+        try:
+            _poll_impact_once()
+        except Exception:
+            # Une erreur transitoire (fichier verrouillé...) ne doit jamais tuer ce
+            # thread démon pour le reste de la session.
+            pass
+        _stop_overlay_polling.wait(IMPACT_POLL_INTERVAL_SECONDS)
 
 
 def _teleport_to_lineup(lineup_id: str) -> dict:
@@ -401,21 +501,58 @@ def on_test_hotkey() -> None:
 
     result = _teleport_to_lineup(_active_lineup_id)
     if result["status"] == "ok":
+        _arm_impact_for_lineup(_active_lineup_id)
         set_overlay_status("captured", "Téléporté au lineup")
     else:
         set_overlay_status("error", result.get("message", "Erreur"))
 
 
-def on_fix_map_hotkey() -> None:
-    """F7 — change la map serveur vers celle attendue par le dernier mismatch
-    détecté par _teleport_to_lineup, sans avoir à ouvrir le chat (voir aussi la
-    commande .changelevel côté plugin, pour changer vers une map arbitraire)."""
-    global _pending_map_fix
-    if _pending_map_fix is None:
-        set_overlay_status("error", "Rien à corriger")
+def on_navigate_hotkey(delta: int) -> None:
+    """PgSuiv/PgPréc — passe au lineup suivant/précédent de la liste affichée dans
+    la fenêtre principale (filtres et recherche actuels, un pas par spawn capturé
+    pour un spot instant — voir selectAdjacentLineup dans main.js) et s'y téléporte.
+    La sélection vit côté JS : on lui demande de l'avancer, elle renvoie le lineup
+    choisi."""
+    if main_window is None:
+        return
+    try:
+        picked = main_window.evaluate_js(f"window.selectAdjacentLineup && window.selectAdjacentLineup({int(delta)})")
+    except Exception:
+        picked = None
+    if not picked or not picked.get("id"):
+        set_overlay_status("error", "Aucun lineup dans la liste")
         return
 
-    map_id = _pending_map_fix
+    global _active_lineup_id
+    _active_lineup_id = picked["id"]
+    result = _teleport_to_lineup(picked["id"])
+    if result["status"] == "ok":
+        _arm_impact_for_lineup(picked["id"])
+        set_overlay_status("captured", picked.get("spotName") or "Téléporté au lineup")
+    else:
+        set_overlay_status("error", result.get("message", "Erreur"))
+
+
+def on_fix_map_hotkey() -> None:
+    """F7 — bascule le serveur sur la carte voulue dans l'app, sans ouvrir le chat
+    (voir aussi la commande .changelevel côté plugin, pour une map arbitraire) :
+    la map attendue par le dernier mismatch détecté par _teleport_to_lineup en
+    priorité, sinon celle du lineup sélectionné, sinon la carte affichée."""
+    global _pending_map_fix
+    map_id = _pending_map_fix or _selected_map_id()
+    if map_id is None:
+        set_overlay_status("error", "Aucune carte sélectionnée")
+        return
+
+    try:
+        current_map = plugin_client.get_map_name()
+    except PluginUnavailableError:
+        current_map = None  # vérification facultative : on tente quand même le changement
+    if current_map == f"de_{map_id}":
+        _pending_map_fix = None
+        set_overlay_status("captured", f"Déjà sur de_{map_id}")
+        return
+
     try:
         plugin_client.change_map(map_id)
     except PluginUnavailableError:
@@ -424,6 +561,21 @@ def on_fix_map_hotkey() -> None:
 
     _pending_map_fix = None
     set_overlay_status("captured", f"Chargement de_{map_id}…")
+
+
+def _selected_map_id() -> str | None:
+    """Carte choisie dans la fenêtre principale : celle du lineup sélectionné, sinon
+    le filtre de carte affiché (cas d'une carte sans aucun lineup)."""
+    if _active_lineup_id is not None:
+        lineup = storage.get_lineup(_active_lineup_id)
+        if lineup is not None:
+            return lineup.mapId
+    if main_window is None:
+        return None
+    try:
+        return main_window.evaluate_js("state.filters.mapId") or None
+    except Exception:
+        return None
 
 
 def _poll_overlay_visibility() -> None:
@@ -542,9 +694,12 @@ def main() -> None:
     # configurations CS2 — F6 évite ce conflit.
     keyboard.add_hotkey("f6", on_test_hotkey)
     keyboard.add_hotkey("f7", on_fix_map_hotkey)
+    keyboard.add_hotkey("page down", lambda: on_navigate_hotkey(1))
+    keyboard.add_hotkey("page up", lambda: on_navigate_hotkey(-1))
 
     def _start_background_threads() -> None:
         threading.Thread(target=_poll_overlay_visibility, daemon=True).start()
+        threading.Thread(target=_poll_impact_loop, daemon=True).start()
         if os.environ.get("NADE_STUDIO_HOT_RELOAD") == "1":
             threading.Thread(
                 target=_watch_ui_and_reload, args=(main_window, main_window_index), daemon=True

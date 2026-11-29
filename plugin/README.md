@@ -40,6 +40,20 @@ curl -X POST http://localhost:5050/teleport -H "Content-Type: application/json" 
 
 Le premier doit renvoyer les coordonnées actuelles du joueur, le second doit le téléporter visiblement en jeu.
 
+```
+curl http://localhost:5050/grenades/last-detonation
+```
+
+Après avoir lancé une grenade, doit renvoyer son type et sa position de détonation (`Sequence` augmente à chaque grenade).
+
+## Tests
+
+```
+dotnet test LineupCapturePlugin.Tests
+```
+
+Ne couvre que la logique pure (`GrenadeTracker.cs`) ; le branchement aux événements du jeu se vérifie en jeu.
+
 **Sans joueur connecté** (ex. pour valider juste l'API), lancer le serveur avec `+sv_hibernate_when_empty 0` — sinon le serveur hiberne et les requêtes peuvent expirer (voir CLAUDE.md, section "points résolus").
 
 ## Points non vérifiés

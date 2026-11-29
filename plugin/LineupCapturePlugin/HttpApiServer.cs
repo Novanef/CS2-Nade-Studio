@@ -12,10 +12,12 @@ namespace LineupCapturePlugin;
 public class HttpApiServer
 {
     private readonly HttpListener _listener = new();
+    private readonly GrenadeTracker _grenades;
 
-    public HttpApiServer(int port)
+    public HttpApiServer(int port, GrenadeTracker grenades)
     {
         _listener.Prefixes.Add($"http://localhost:{port}/");
+        _grenades = grenades;
     }
 
     public void Start()
@@ -109,6 +111,14 @@ public class HttpApiServer
                 // coordonnées qui n'ont de sens que sur cette carte précise.
                 var mapName = await RunOnMainThreadAsync(() => Server.MapName).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { mapName }).ConfigureAwait(false);
+            }
+            else if (path == "/grenades/last-detonation" && context.Request.HttpMethod == "GET")
+            {
+                // Sondé par l'app pour enregistrer le point d'impact d'un lineup (voir
+                // app/core/impact.py). L'état est écrit par les handlers d'événements du
+                // jeu (thread principal) : lu là aussi, jamais depuis le thread HTTP.
+                var detonation = await RunOnMainThreadAsync(GetLastDetonation).ConfigureAwait(false);
+                await WriteJsonAsync(context, detonation).ConfigureAwait(false);
             }
             else if (path == "/debug/entities" && context.Request.HttpMethod == "GET")
             {
@@ -260,18 +270,25 @@ public class HttpApiServer
         if (player?.PlayerPawn?.Value is null)
             return;
 
-        // setpos/setang via une commande client (comme si le joueur les tapait lui-même
-        // dans sa console), plutôt que Teleport(). Passer un pitch non nul à Teleport()
-        // fait pencher tout le corps du joueur — confirmé comme une limitation du moteur
-        // CS2 actuel lui-même (reproduit à l'identique avec SharpTimer, plugin de
-        // référence en production ; bug ouvert et non résolu :
-        // github.com/Letaryat/poor-sharptimer/issues/133). setpos/setang passe par un
-        // chemin de code natif différent qui n'a pas ce problème. Nécessite sv_cheats 1
-        // sur le serveur (voir cfg/gamemode_competitive_server.cfg).
-        var pos = FormattableString.Invariant($"{request.X} {request.Y} {request.Z}");
-        var ang = FormattableString.Invariant($"{request.Pitch} {request.Yaw} 0");
-        player.ExecuteClientCommandFromServer($"setpos {pos}");
-        player.ExecuteClientCommandFromServer($"setang {ang}");
+        // Voir PlayerTeleport.SetPosAng pour pourquoi setpos/setang plutôt que Teleport().
+        PlayerTeleport.SetPosAng(player, request.X, request.Y, request.Z, request.Pitch, request.Yaw);
+    }
+
+    private DetonationResponse GetLastDetonation()
+    {
+        var last = _grenades.LastDetonation;
+        if (last is null)
+            return new DetonationResponse { Found = false };
+
+        return new DetonationResponse
+        {
+            Found = true,
+            Sequence = last.Sequence,
+            GrenadeType = last.GrenadeType,
+            X = last.Position.X,
+            Y = last.Position.Y,
+            Z = last.Position.Z,
+        };
     }
 
     // HIDEHUD_ALL (bit 1<<2) — masque l'ensemble du HUD (santé, argent, armes, radar,

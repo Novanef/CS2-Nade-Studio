@@ -36,6 +36,7 @@ Ce découpage permet de représenter aussi bien un lineup simple (un seul waypoi
 | `source` | enum `"manual"` \| `"plugin_capture"` \| `"mixed"` | Comment le lineup a été créé (voir note plus bas) — `"mixed"` si certains waypoints sont capturés et d'autres saisis à la main |
 | `createdAt` / `updatedAt` | timestamp | Horodatage |
 | `waypoints` | `Waypoint[]` | Liste ordonnée, au moins un élément, le dernier est toujours de type `"throw"` |
+| `landingPosition` | `{x, y, z}` (optionnel) | Point de détonation de la grenade, relevé automatiquement par le plugin (`GET /grenades/last-detonation`) : après une capture F9, la prochaine grenade du bon type lancée le définit (la dernière l'emporte jusqu'à la sauvegarde) ; après un test F6 ou une navigation PgPréc/PgSuiv, il n'est renseigné que s'il est encore vide, jamais écrasé. Affiché sur le radar (trait depuis le point de lancer). `null` pour les lineups antérieurs à cette fonctionnalité |
 
 ### Waypoint
 

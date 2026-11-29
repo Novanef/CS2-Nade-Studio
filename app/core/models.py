@@ -123,6 +123,9 @@ class Lineup:
     spawnPoint: str | None = None
     notes: str = ""
     favorite: bool = False
+    # Point de détonation de la grenade, relevé par le plugin après un lancer (voir
+    # core/impact.py) — None pour les lineups créés avant cette fonctionnalité.
+    landingPosition: Position | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -139,6 +142,7 @@ class Lineup:
             "createdAt": self.createdAt,
             "updatedAt": self.updatedAt,
             "waypoints": [wp.to_dict() for wp in self.waypoints],
+            "landingPosition": self.landingPosition.to_dict() if self.landingPosition else None,
         }
 
     @staticmethod
@@ -157,6 +161,7 @@ class Lineup:
             createdAt=data["createdAt"],
             updatedAt=data["updatedAt"],
             waypoints=[Waypoint.from_dict(wp) for wp in data.get("waypoints", [])],
+            landingPosition=Position.from_dict(data["landingPosition"]) if data.get("landingPosition") else None,
         )
 
     @property
@@ -168,7 +173,9 @@ class Lineup:
         wp = self.throw_waypoint
         if wp is None or wp.clickType is None:
             return None
-        return derive_throw_label(wp.movement, wp.clickType)
+        label = derive_throw_label(wp.movement, wp.clickType)
+        # Seule indication de l'accroupi dans la fiche hors édition (badge du lancer).
+        return f"Accroupi · {label}" if wp.crouch else label
 
 
 @dataclass

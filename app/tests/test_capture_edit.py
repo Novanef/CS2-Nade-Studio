@@ -5,7 +5,7 @@ qui dépend du plugin/de l'écran — voir CLAUDE.md)."""
 
 import pytest
 
-from core.capture import CaptureSession, updated_lineup_fields
+from core.capture import CaptureSession, new_lineup_dict, updated_lineup_fields
 from core.models import Lineup, Position, ViewAngle, Waypoint
 
 
@@ -279,3 +279,55 @@ def test_updated_lineup_fields_requires_waypoint():
     session.start_edit(make_lineup(waypoints=[]))
     with pytest.raises(ValueError):
         updated_lineup_fields(session.draft)
+
+
+def test_start_edit_prefills_landing_position():
+    session = CaptureSession()
+
+    draft = session.start_edit(make_lineup(landingPosition=Position(x=7, y=8, z=9)))
+
+    assert draft.landingPosition == Position(x=7, y=8, z=9)
+
+
+def test_updated_lineup_fields_carries_landing_position():
+    session = CaptureSession()
+    session.start_edit(make_lineup())
+    session.draft.landingPosition = Position(x=1, y=1, z=1)
+
+    fields = updated_lineup_fields(session.draft)
+
+    assert fields["landingPosition"] == Position(x=1, y=1, z=1)
+
+
+def test_new_lineup_dict_carries_landing_position():
+    session = CaptureSession()
+    session.start_edit(make_lineup())
+    session.draft.landingPosition = Position(x=1, y=2, z=3)
+
+    data = new_lineup_dict(session.draft, source="plugin_capture")
+
+    assert data["landingPosition"] == {"x": 1, "y": 2, "z": 3}
+
+
+def test_start_keeps_landing_position_when_field_changed_after_capture():
+    # Le formulaire de création rappelle start() à chaque frappe (voir CaptureSession.start) :
+    # l'impact enregistré après F9 ne doit pas être perdu en tapant le nom du spot.
+    session = CaptureSession()
+    session.start(mapId="mirage", side="T", grenadeType="smoke", spotName="")
+    session.draft.waypoint = make_waypoint()
+    session.draft.landingPosition = Position(x=1, y=2, z=3)
+
+    draft = session.start(mapId="mirage", side="T", grenadeType="smoke", spotName="Window")
+
+    assert draft.landingPosition == Position(x=1, y=2, z=3)
+
+
+def test_start_drops_landing_position_on_map_change():
+    session = CaptureSession()
+    session.start(mapId="mirage", side="T", grenadeType="smoke", spotName="")
+    session.draft.waypoint = make_waypoint()
+    session.draft.landingPosition = Position(x=1, y=2, z=3)
+
+    draft = session.start(mapId="dust2", side="T", grenadeType="smoke", spotName="")
+
+    assert draft.landingPosition is None

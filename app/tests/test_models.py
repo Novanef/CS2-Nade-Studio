@@ -135,3 +135,26 @@ def test_derive_throw_label_wjump():
 
 def test_derive_throw_label_walkrunjump():
     assert derive_throw_label("walkrunjump", "left") == "Walk+Run+Jumpthrow"
+
+
+def test_lineup_round_trip_with_landing_position():
+    lineup = make_lineup(landingPosition=Position(x=100.0, y=-50.0, z=8.0))
+
+    assert Lineup.from_dict(lineup.to_dict()) == lineup
+
+
+def test_lineup_without_landing_position_defaults_to_none():
+    data = make_lineup().to_dict()
+    del data["landingPosition"]
+
+    assert Lineup.from_dict(data).landingPosition is None
+
+
+def test_lineup_throw_label_mentions_crouch():
+    lineup = make_lineup(waypoints=[make_waypoint(type="throw", movement="jump", clickType="left", crouch=True)])
+    assert lineup.throw_label == "Accroupi · Jumpthrow"
+
+
+def test_lineup_throw_label_standing_has_no_crouch_mention():
+    lineup = make_lineup(waypoints=[make_waypoint(type="throw", movement="stand", clickType="left", crouch=False)])
+    assert lineup.throw_label == "Throw"

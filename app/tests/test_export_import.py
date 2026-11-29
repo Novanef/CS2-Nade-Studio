@@ -241,3 +241,14 @@ def test_import_lineups_zip_preserves_crouch(isolated_storage, tmp_path):
 
     imported = storage.load_lineups()[0]
     assert imported.waypoints[0].crouch is True
+
+
+def test_import_lineups_zip_preserves_landing_position(isolated_storage, tmp_path):
+    src = tmp_path / "src.zip"
+    lineup_dict = make_lineup(id="a", landingPosition=Position(x=5, y=6, z=7)).to_dict()
+    _write_zip(src, {"format": "cs2-nade-studio-lineups", "version": 1}, [lineup_dict])
+
+    export_import.import_lineups_zip(str(src))
+
+    imported = storage.load_lineups()[0]
+    assert imported.landingPosition == Position(x=5, y=6, z=7)

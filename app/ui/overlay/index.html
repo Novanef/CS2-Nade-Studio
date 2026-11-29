@@ -36,6 +36,7 @@ body {
    scrollbar sur la fenêtre native. */
 #statusText { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hotkeys { font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between; white-space: nowrap; }
+.hotkeys + .hotkeys { margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -48,6 +49,9 @@ body {
     <span>F9 — capturer</span>
     <span>F6 — tester</span>
     <span>F7 — map</span>
+  </div>
+  <div class="hotkeys">
+    <span>PgPréc / PgSuiv — naviguer</span>
   </div>
 </div>
 <script src="overlay.js"></script>

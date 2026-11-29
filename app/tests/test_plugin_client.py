@@ -159,3 +159,24 @@ def test_restore_capture_success(stub_server):
     stub_server.handler.routes["/capture/restore"] = (200, {"success": True})
 
     assert plugin_client.restore_capture({"hideHud": False}, port=stub_server.server_port) is True
+
+
+def test_get_last_detonation_found(stub_server):
+    stub_server.handler.routes["/grenades/last-detonation"] = (200, {
+        "Found": True, "Sequence": 4, "GrenadeType": "smoke", "X": 1.0, "Y": 2.0, "Z": 3.0,
+    })
+
+    result = plugin_client.get_last_detonation(port=stub_server.server_port)
+
+    assert result == {"sequence": 4, "grenadeType": "smoke", "x": 1.0, "y": 2.0, "z": 3.0}
+
+
+def test_get_last_detonation_none_yet(stub_server):
+    stub_server.handler.routes["/grenades/last-detonation"] = (200, {"Found": False, "Sequence": 0})
+
+    assert plugin_client.get_last_detonation(port=stub_server.server_port) is None
+
+
+def test_get_last_detonation_server_unreachable_raises():
+    with pytest.raises(plugin_client.PluginUnavailableError):
+        plugin_client.get_last_detonation(port=1, timeout=0.2)

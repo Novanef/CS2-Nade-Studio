@@ -90,6 +90,8 @@
       <div class="inset-panel inset-radar hidden" id="radarInset">
         <div class="radar-wrap" id="radarWrap" onclick="openRadarFullscreen()" style="cursor:pointer;" title="Voir tous les lineups sur le radar">
           <img class="radar-img" id="radarImg" alt="Radar de la carte">
+          <svg class="radar-trajectory hidden" id="radarTrajectory" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line></line></svg>
+          <div class="radar-landing hidden" id="radarLanding" title="Point d'impact"></div>
           <div class="radar-marker hidden" id="radarMarker"></div>
         </div>
       </div>

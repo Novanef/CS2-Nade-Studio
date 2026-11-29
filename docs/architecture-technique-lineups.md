@@ -63,6 +63,7 @@ L'application ne contrôle jamais le personnage (ça reste au clavier/souris sur
 - **Échanges prévus** :
   - `GET /position` — renvoie la position et l'angle de vue actuels du joueur
   - `POST /teleport` — déplace le joueur vers une position et un angle donnés
+  - `GET /grenades/last-detonation` — dernière détonation de grenade du joueur (type, position, numéro de séquence croissant), sondée par l'app pour enregistrer le point d'impact d'un lineup
 
 ## Ce que l'application ne fait pas
 

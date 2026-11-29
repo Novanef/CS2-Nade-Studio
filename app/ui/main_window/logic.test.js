@@ -11,6 +11,8 @@ const {
   groupKey,
   clusterByProximity,
   computeServerMapBadge,
+  buildNavigationSteps,
+  adjacentStep,
 } = require("./logic.js");
 
 test("hasRadarCalibration true seulement si les trois champs sont renseignés", () => {
@@ -151,4 +153,73 @@ test("clusterByProximity avec seuil 0 : chaque point reste isolé sauf coordonn�
   ];
   const clusters = clusterByProximity(points, 0);
   assert.equal(clusters.length, 2);
+});
+
+// --- Navigation PgPréc/PgSuiv (voir selectAdjacentLineup dans main.js) ---
+
+const std = (id, spotName = id) => ({ id, spotName, category: "standard" });
+const inst = (id, spawnPoint, spotName = "Jungle", side = "T") => ({ id, spotName, side, spawnPoint, category: "instant" });
+
+test("buildNavigationSteps : lineups standards puis un pas par spawn capturé des groupes instant", () => {
+  const groups = [{ spotName: "Jungle", side: "T", lineups: [inst("j3", "s3"), inst("j1", "s1")] }];
+  const spawnIndexById = { s1: 1, s2: 2, s3: 3 };
+
+  const steps = buildNavigationSteps([std("a"), std("b")], groups, spawnIndexById);
+
+  assert.deepEqual(
+    steps.map((s) => [s.kind, s.lineupId, s.spawnId ?? null]),
+    [
+      ["standard", "a", null],
+      ["standard", "b", null],
+      ["instant", "j1", "s1"], // trié selon l'index du spawn, pas l'ordre de la liste
+      ["instant", "j3", "s3"],
+    ]
+  );
+  assert.equal(steps[2].groupKey, "T::Jungle");
+  assert.equal(steps[2].spotName, "Jungle");
+});
+
+test("buildNavigationSteps : un lineup instant sans spawn connu est exclu (comme dans la vue groupée)", () => {
+  const groups = [{ spotName: "Jungle", side: "T", lineups: [inst("j1", "s1"), inst("jx", "inconnu"), inst("jn", null)] }];
+
+  const steps = buildNavigationSteps([], groups, { s1: 1 });
+
+  assert.deepEqual(steps.map((s) => s.lineupId), ["j1"]);
+});
+
+const STEPS = [
+  { kind: "standard", lineupId: "a" },
+  { kind: "standard", lineupId: "b" },
+  { kind: "instant", lineupId: "j1", groupKey: "T::Jungle", spawnId: "s1" },
+  { kind: "instant", lineupId: "j3", groupKey: "T::Jungle", spawnId: "s3" },
+];
+
+test("adjacentStep : suivant et précédent", () => {
+  assert.equal(adjacentStep(STEPS, { lineupId: "a" }, 1).lineupId, "b");
+  assert.equal(adjacentStep(STEPS, { lineupId: "j1" }, -1).lineupId, "b");
+});
+
+test("adjacentStep : boucle aux deux extrémités", () => {
+  assert.equal(adjacentStep(STEPS, { lineupId: "j3" }, 1).lineupId, "a");
+  assert.equal(adjacentStep(STEPS, { lineupId: "a" }, -1).lineupId, "j3");
+});
+
+test("adjacentStep : passe d'un spawn à l'autre dans un groupe instant, puis sort du groupe", () => {
+  assert.equal(adjacentStep(STEPS, { lineupId: "b" }, 1).spawnId, "s1");
+  assert.equal(adjacentStep(STEPS, { lineupId: "j1" }, 1).spawnId, "s3");
+  assert.equal(adjacentStep(STEPS, { lineupId: "j3" }, 1).lineupId, "a");
+});
+
+test("adjacentStep : groupe ouvert sur un spawn non capturé → premier spawn capturé du groupe (suivant) ou pas d'avant (précédent)", () => {
+  assert.equal(adjacentStep(STEPS, { lineupId: null, groupKey: "T::Jungle" }, 1).lineupId, "j1");
+  assert.equal(adjacentStep(STEPS, { lineupId: null, groupKey: "T::Jungle" }, -1).lineupId, "b");
+});
+
+test("adjacentStep : position introuvable → premier pas (suivant) ou dernier (précédent)", () => {
+  assert.equal(adjacentStep(STEPS, { lineupId: "zzz" }, 1).lineupId, "a");
+  assert.equal(adjacentStep(STEPS, { lineupId: null }, -1).lineupId, "j3");
+});
+
+test("adjacentStep : liste vide → null", () => {
+  assert.equal(adjacentStep([], { lineupId: "a" }, 1), null);
 });

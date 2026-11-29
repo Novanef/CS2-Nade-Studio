@@ -589,6 +589,43 @@ html {
   background: var(--t-color);
 }
 
+/* Point d'impact du lineup affiché (voir updateBrowseRadar) : anneau creux de la
+   couleur du camp, relié au point de lancer par un trait pointillé. */
+.radar-trajectory {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.radar-trajectory line {
+  stroke: var(--surface-0);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.radar-landing {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 3px solid var(--text-accent);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  pointer-events: none;
+}
+
+.radar-landing.side-ct {
+  border-color: var(--ct-color);
+}
+
+.radar-landing.side-t {
+  border-color: var(--t-color);
+}
+
 .card-label {
   font-size: 13px;
   color: var(--text-secondary);

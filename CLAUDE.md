@@ -34,6 +34,7 @@ Toujours consulter le document pertinent avant de modifier une zone qu'il couvre
 HTTP local, port 5050 par défaut (configurable si conflit) :
 - `GET /position` → position et angle de vue actuels du joueur
 - `POST /teleport` → déplace le joueur vers une position et un angle donnés
+- `GET /grenades/last-detonation` → dernière détonation de grenade du joueur (point d'impact des lineups, voir `app/core/impact.py`)
 
 ## Licence
 
@@ -42,6 +43,7 @@ Le repo entier est en MIT, y compris `plugin/` — CounterStrikeSharp (GPLv3) ac
 ## Points non encore vérifiés (à confirmer avant de s'y appuyer)
 
 - Fiabilité des hotkeys globaux `keyboard` (F9/F10) pendant que CS2 a le focus, non testée en conditions réelles.
+- Suivi des grenades (`GrenadeTracker.cs`, branché dans `LineupCapturePlugin.RegisterGrenadeEvents`) écrit sans test en jeu (serveur en cours de mise à jour au moment de l'implémentation) : `molotov_detonate` déclenché sur ce build (sinon basculer sur `inferno_startburn`) ; `Attacker` de `player_hurt` = lanceur pour les dégâts de feu (`inferno`) ; PV internes du bot à 10000 (`m_iHealth` + `SetStateChanged`) pour que `dmg_health` de `player_hurt` rapporte les vrais dégâts sans plafond, armure remise à 100 + casque après chaque coup ; noms d'armes de `player_hurt` (`m4a1` vs `m4a1_silencer`, cf. la fusion de classname après spawn) ; friendly fire à 100 % via `ff_damage_reduction_*` dans `server-cfg/gamemode_competitive_server.cfg` ; touches PgPréc/PgSuiv captées avec CS2 au premier plan.
 
 ## Point de friction récurrent : mise à jour CS2 peut bloquer le serveur au démarrage
 

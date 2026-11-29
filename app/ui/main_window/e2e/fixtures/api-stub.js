@@ -73,6 +73,8 @@ const LINEUPS = [
     createdAt: "2026-01-01T00:00:01+00:00",
     updatedAt: "2026-01-01T00:00:01+00:00",
     throwLabel: null,
+    // Point d'impact relevé par le plugin (voir lineup-navigation.spec.js).
+    landingPosition: { x: 600, y: 100, z: 0 },
     waypoints: [
       {
         order: 1,

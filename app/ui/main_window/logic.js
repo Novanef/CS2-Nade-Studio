@@ -122,6 +122,39 @@
     return { text: `Serveur : ${serverMapName}`, variant: matchesFilter ? "neutral" : "warn" };
   }
 
+  // Navigation PgPréc/PgSuiv depuis le jeu (voir selectAdjacentLineup dans main.js et
+  // on_navigate_hotkey dans main.py) : liste à plat dans l'ordre des puces — chaque
+  // lineup standard est un pas, et chaque spawn CAPTURÉ d'un spot instant en est un
+  // aussi (trié selon l'index du spawn, comme dans la vue groupée ; un lineup dont le
+  // spawn est inconnu n'apparaît pas non plus dans cette vue, donc il est exclu).
+  function buildNavigationSteps(standardLineups, instantGroups, spawnIndexById) {
+    const steps = standardLineups.map((l) => ({ kind: "standard", lineupId: l.id, spotName: l.spotName }));
+    for (const g of instantGroups) {
+      const key = groupKey(g);
+      g.lineups
+        .filter((l) => l.spawnPoint && spawnIndexById[l.spawnPoint] !== undefined)
+        .sort((a, b) => spawnIndexById[a.spawnPoint] - spawnIndexById[b.spawnPoint])
+        .forEach((l) =>
+          steps.push({ kind: "instant", lineupId: l.id, spotName: g.spotName, groupKey: key, spawnId: l.spawnPoint })
+        );
+    }
+    return steps;
+  }
+
+  // `current` : { lineupId, groupKey? } — groupKey seul (lineupId null) quand la vue
+  // groupée est ouverte sur un spawn pas encore capturé.
+  function adjacentStep(steps, current, delta) {
+    const n = steps.length;
+    if (n === 0) return null;
+    let index = current.lineupId ? steps.findIndex((s) => s.lineupId === current.lineupId) : -1;
+    if (index === -1 && current.groupKey) {
+      const groupStart = steps.findIndex((s) => s.groupKey === current.groupKey);
+      if (groupStart !== -1) return delta > 0 ? steps[groupStart] : steps[(groupStart - 1 + n) % n];
+    }
+    if (index === -1) return delta > 0 ? steps[0] : steps[n - 1];
+    return steps[(((index + delta) % n) + n) % n];
+  }
+
   const exported = {
     GRENADE_ICONS,
     grenadeIconSvg,
@@ -138,6 +171,8 @@
     groupKey,
     clusterByProximity,
     computeServerMapBadge,
+    buildNavigationSteps,
+    adjacentStep,
   };
 
   if (typeof module !== "undefined" && module.exports) {

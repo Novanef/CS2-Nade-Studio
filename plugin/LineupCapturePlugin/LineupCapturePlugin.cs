@@ -15,6 +15,33 @@ public class LineupCapturePlugin : BasePlugin
 
     private HttpApiServer? _server;
 
+    // Point d'impact (lu par l'app via /grenades/last-detonation), position de `.last`
+    // et cumul des dégâts de feu sur bot — logique pure dans GrenadeTracker.cs,
+    // alimentée par les handlers d'événements de RegisterGrenadeEvents().
+    private readonly GrenadeTracker _grenades = new();
+    private readonly FireDamageAggregator _fireDamage = new();
+    private readonly Dictionary<int, string> _fireVictimNames = new();
+
+    // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
+    // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
+    // que le bot ne meure jamais. Le message indique « mortel » à partir de 100 dégâts,
+    // les PV d'un vrai ennemi (voir BotStatsMessages.EnemyHealth).
+    private const int BotHealth = 10000;
+
+    // Espace initial : sans lui, CS2 ignore la première couleur d'un message chat.
+    private static readonly string ChatPrefix = $" {ChatColors.Green}[Nade Studio]{ChatColors.Default} ";
+
+    // Arme/grenade en magenta, valeurs (dégâts, durée) en bleu clair, partie du corps en
+    // violet clair, nom du bot en vert citron, « mortel » en rouge. Aucun ton jaune/orange
+    // (Gold, Orange, Yellow, Olive) : illisible sur les cartes aux couleurs sable.
+    private static readonly ChatStyle Chat = new(
+        Default: ChatColors.Default.ToString(),
+        Label: ChatColors.Magenta.ToString(),
+        Value: ChatColors.LightBlue.ToString(),
+        Part: ChatColors.LightPurple.ToString(),
+        Name: ChatColors.Lime.ToString(),
+        Lethal: ChatColors.Red.ToString());
+
     // Vu par HttpApiServer (PrepareCapture) pour activer/désactiver la suppression
     // des grenades/fumée/feu pendant une capture — voir Load() ci-dessous. Masquer
     // uniquement la transmission (comme pour prop_door_rotating dans le TestPlugin
@@ -45,8 +72,10 @@ public class LineupCapturePlugin : BasePlugin
 
     public override void Load(bool hotReload)
     {
-        _server = new HttpApiServer(port: 5050);
+        _server = new HttpApiServer(port: 5050, _grenades);
         _server.Start();
+
+        RegisterGrenadeEvents();
 
         // Le moteur remet TOUS les convars serveur à leurs valeurs par défaut à la
         // déconnexion du dernier joueur humain (ResetGameConVarsToDefaults, vu dans les
@@ -130,9 +159,148 @@ public class LineupCapturePlugin : BasePlugin
                 PlaceBotOnPlayer(player);
                 return HookResult.Handled; // masque le ".botplace" du chat des autres joueurs
 
+            case ".last":
+                // Ramène au dernier lancer : dernière position au sol (avant le saut pour un
+                // jumpthrow) avec l'angle au moment du lâcher — voir GrenadeTracker.RecordThrow.
+                var last = _grenades.LastThrow;
+                if (last is null)
+                    player.PrintToChat(ChatPrefix + "Aucun lancer enregistré.");
+                else
+                    PlayerTeleport.SetPosAng(player, last.Position.X, last.Position.Y, last.Position.Z, last.Pitch, last.Yaw);
+                return HookResult.Handled;
+
             default:
                 return HookResult.Continue;
         }
+    }
+
+    private static bool IsHuman(CCSPlayerController? player) => player is { IsValid: true, IsBot: false };
+
+    private static bool IsBotHitByHuman(CCSPlayerController? victim, CCSPlayerController? attacker)
+        => victim is { IsValid: true, IsBot: true } && IsHuman(attacker);
+
+    private static Vec3 ToVec3(Vector v) => new(v.X, v.Y, v.Z);
+
+    private void RegisterGrenadeEvents()
+    {
+        // Point d'impact : la détonation des grenades du joueur humain uniquement (pas
+        // celles des bots). "molotov" couvre aussi l'incendiaire CT, comme côté app.
+        // À vérifier en jeu : si molotov_detonate ne se déclenche pas sur ce build,
+        // basculer sur EventInfernoStartburn (qui n'a pas de Userid).
+        RegisterEventHandler<EventSmokegrenadeDetonate>((e, _) => OnDetonation(e.Userid, "smoke", e.X, e.Y, e.Z));
+        RegisterEventHandler<EventFlashbangDetonate>((e, _) => OnDetonation(e.Userid, "flash", e.X, e.Y, e.Z));
+        RegisterEventHandler<EventHegrenadeDetonate>((e, _) => OnDetonation(e.Userid, "he", e.X, e.Y, e.Z));
+        RegisterEventHandler<EventMolotovDetonate>((e, _) => OnDetonation(e.Userid, "molotov", e.X, e.Y, e.Z));
+        RegisterEventHandler<EventDecoyStarted>((e, _) => OnDetonation(e.Userid, "decoy", e.X, e.Y, e.Z));
+
+        // `.last` : position au saut + position/angle au lâcher.
+        RegisterEventHandler<EventPlayerJump>((e, _) =>
+        {
+            var origin = e.Userid?.PlayerPawn.Value?.AbsOrigin;
+            if (IsHuman(e.Userid) && origin is not null)
+                _grenades.RecordJump(ToVec3(origin), Server.CurrentTime);
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventGrenadeThrown>((e, _) =>
+        {
+            var pawn = e.Userid?.PlayerPawn.Value;
+            if (IsHuman(e.Userid) && pawn?.AbsOrigin is not null && pawn.EyeAngles is not null)
+            {
+                var onGround = (pawn.Flags & (uint)PlayerFlags.FL_ONGROUND) != 0;
+                _grenades.RecordThrow(ToVec3(pawn.AbsOrigin), pawn.EyeAngles.X, pawn.EyeAngles.Y, onGround, Server.CurrentTime);
+            }
+            return HookResult.Continue;
+        });
+
+        // Tout bot (pas seulement celui de .botplace) apparaît avec ses PV internes élevés
+        // et son armure complète — sinon un premier tir mortel le tuerait avant qu'on ait
+        // pu rapporter ses vrais dégâts. Différé : le moteur équipe le pawn après l'événement.
+        RegisterEventHandler<EventPlayerSpawn>((e, _) =>
+        {
+            var spawned = e.Userid;
+            if (spawned is { IsValid: true, IsBot: true })
+                AddTimer(0.1f, () =>
+                {
+                    if (!spawned.IsValid)
+                        return;
+                    spawned.GiveNamedItem("item_assaultsuit");
+                    RestoreBotKit(spawned);
+                });
+            return HookResult.Continue;
+        });
+
+        // Stats sur bot : durée de flash, dégâts des grenades et des armes. Les dégâts
+        // sont ceux d'un vrai ennemi grâce au friendly fire à 100 % (ff_damage_reduction_*
+        // à 1, voir server-cfg/gamemode_competitive_server.cfg) : le bot de .botplace est
+        // dans l'équipe du joueur.
+        RegisterEventHandler<EventPlayerBlind>((e, _) =>
+        {
+            if (IsBotHitByHuman(e.Userid, e.Attacker))
+                e.Attacker!.PrintToChat(ChatPrefix + BotStatsMessages.Flash(e.Userid!.PlayerName, e.BlindDuration, Chat));
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventPlayerHurt>((e, _) =>
+        {
+            var victim = e.Userid;
+            var attacker = e.Attacker;
+            if (!IsBotHitByHuman(victim, attacker))
+                return HookResult.Continue;
+
+            switch (GrenadeTracker.ClassifyDamageWeapon(e.Weapon))
+            {
+                case DamageKind.He:
+                    attacker!.PrintToChat(ChatPrefix + BotStatsMessages.He(victim!.PlayerName, e.DmgHealth, Chat));
+                    break;
+                case DamageKind.Weapon:
+                    attacker!.PrintToChat(ChatPrefix + BotStatsMessages.Shot(e.Weapon, e.Hitgroup, victim!.PlayerName, e.DmgHealth, Chat));
+                    break;
+                case DamageKind.Fire:
+                    _fireDamage.Add(victim!.Slot, e.DmgHealth, Server.CurrentTime);
+                    _fireVictimNames[victim.Slot] = victim.PlayerName;
+                    AddTimer((float)FireDamageAggregator.QuietSeconds + 0.05f, FlushFireDamage);
+                    break;
+                default:
+                    return HookResult.Continue;
+            }
+
+            RestoreBotKit(victim!);
+            return HookResult.Continue;
+        });
+    }
+
+    private HookResult OnDetonation(CCSPlayerController? thrower, string grenadeType, float x, float y, float z)
+    {
+        if (IsHuman(thrower))
+            _grenades.RecordDetonation(grenadeType, new Vec3(x, y, z));
+        return HookResult.Continue;
+    }
+
+    private void FlushFireDamage()
+    {
+        var human = Utilities.GetPlayers().FirstOrDefault(IsHuman);
+        foreach (var (victim, total) in _fireDamage.Flush(Server.CurrentTime))
+        {
+            var name = _fireVictimNames.Remove(victim, out var n) ? n : "bot";
+            human?.PrintToChat(ChatPrefix + BotStatsMessages.Fire(name, total, Chat));
+        }
+    }
+
+    // Après chaque dégât (et à l'apparition), le bot retrouve ses PV internes élevés et
+    // une armure pleine avec casque : chaque coup est mesuré sur un ennemi « neuf », le
+    // bot ne meurt jamais et on enchaîne les essais. SetStateChanged force la propagation
+    // réseau des champs (même piège que m_iHideHUD, voir CLAUDE.md).
+    private static void RestoreBotKit(CCSPlayerController bot)
+    {
+        var pawn = bot.PlayerPawn.Value;
+        if (pawn is null || !pawn.IsValid)
+            return;
+
+        pawn.Health = BotHealth;
+        Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
+        pawn.ArmorValue = 100;
+        Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_ArmorValue");
+        if (pawn.ItemServices is { } itemServices)
+            new CCSPlayer_ItemServices(itemServices.Handle).HasHelmet = true;
     }
 
     // Place le bot le plus éloigné de la même équipe que le joueur exactement où celui-ci se
@@ -210,10 +378,7 @@ public class LineupCapturePlugin : BasePlugin
         // et non un vrai joueur sans client réseau, donc setpos/setang via
         // ExecuteClientCommandFromServer — la solution qui fonctionne pour le joueur humain,
         // un chemin de code natif différent de Teleport() — s'applique de la même façon.
-        var posStr = FormattableString.Invariant($"{origin.X} {origin.Y} {origin.Z}");
-        var angStr = FormattableString.Invariant($"{humanPawn.EyeAngles.X} {humanPawn.EyeAngles.Y} 0");
-        bot.ExecuteClientCommandFromServer($"setpos {posStr}");
-        bot.ExecuteClientCommandFromServer($"setang {angStr}");
+        PlayerTeleport.SetPosAng(bot, origin.X, origin.Y, origin.Z, humanPawn.EyeAngles.X, humanPawn.EyeAngles.Y);
 
         var isCrouching = new CCSPlayer_MovementServices(humanPawn.MovementServices!.Handle).Ducked;
         var botMovement = new CCSPlayer_MovementServices(botPawn.MovementServices!.Handle);
@@ -231,6 +396,11 @@ public class LineupCapturePlugin : BasePlugin
             bot.RemoveWeapons();
             bot.GiveNamedItem(GetSpawnDesignerName(humanWeapon));
         }
+
+        // Kevlar + casque comme un vrai ennemi équipé (RemoveWeapons peut retirer
+        // l'armure donnée au spawn par mp_free_armor 2), et PV internes élevés.
+        bot.GiveNamedItem("item_assaultsuit");
+        RestoreBotKit(bot);
     }
 
     // Certaines paires d'armes ont un classname moteur commun UNE FOIS SPAWNÉES (le jeu le

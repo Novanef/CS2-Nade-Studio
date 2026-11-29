@@ -95,6 +95,10 @@ const state = {
   serverMapName: null,
   selectionMode: false,
   selectedIds: new Set(),
+  // spawnId -> index du spawn sur la carte filtrée, pour ordonner les pas de
+  // navigation PgPréc/PgSuiv des spots instant de façon synchrone (voir
+  // selectAdjacentLineup) — rechargé avec les lineups dans refreshLineups().
+  spawnIndexById: {},
 };
 
 // Non-null lorsque #view-create est ouverte en mode édition (bouton Éditer) plutôt
@@ -401,6 +405,8 @@ function onSearchInput() {
 
 async function refreshLineups() {
   state.lineups = await api().get_lineups(state.filters.mapId, state.filters.side, state.filters.grenadeType);
+  const spawns = state.filters.mapId ? await api().get_spawnpoints(state.filters.mapId, null) : [];
+  state.spawnIndexById = Object.fromEntries(spawns.map((s) => [s.id, s.index]));
   if (!state.lineups.some((l) => l.id === state.selectedLineupId)) {
     state.selectedLineupId = null;
   }
@@ -623,6 +629,44 @@ function syncActiveLineup() {
   lastSyncedLineupId = id;
   api().set_active_lineup(id);
 }
+
+// --- Navigation PgPréc/PgSuiv depuis le jeu (on_navigate_hotkey, main.py) ---
+//
+// Appelée par Python via evaluate_js (donc synchrone : pas de Promise, pywebview ne
+// renverrait pas sa valeur résolue sans callback). Avance la sélection d'un pas dans
+// la liste affichée — un pas par lineup standard, un pas par spawn capturé d'un spot
+// instant (voir buildNavigationSteps dans logic.js) — et renvoie le lineup choisi,
+// vers lequel Python téléporte le joueur.
+
+function currentNavigationPosition() {
+  if (!state.selectedInstantSpot) return { lineupId: state.selectedLineupId };
+  // Pas instantGroupEntries : il n'est recalculé qu'à la fin du rendu async de la vue
+  // groupée, et peut donc être en retard si les touches sont enchaînées vite.
+  const group = visibleInstantGroups().find((g) => groupKey(g) === state.selectedInstantSpot);
+  const lineup = group?.lineups.find((l) => l.spawnPoint === instantGroupSelectedSpawnId);
+  return { lineupId: lineup?.id ?? null, groupKey: state.selectedInstantSpot };
+}
+
+function selectAdjacentLineup(delta) {
+  const steps = buildNavigationSteps(visibleLineups(), visibleInstantGroups(), state.spawnIndexById);
+  const step = adjacentStep(steps, currentNavigationPosition(), delta);
+  if (!step) return null;
+
+  if (step.kind === "instant") {
+    state.selectedInstantSpot = step.groupKey;
+    instantGroupSelectedSpawnId = step.spawnId;
+  } else {
+    state.selectedInstantSpot = null;
+    state.selectedLineupId = step.lineupId;
+  }
+  renderLineups();
+  return { id: step.lineupId, spotName: step.spotName };
+}
+window.selectAdjacentLineup = selectAdjacentLineup;
+
+// Un impact vient d'être ajouté à un lineup de la bibliothèque (test F6 / navigation,
+// voir _poll_impact_once dans main.py) — recharge pour l'afficher sur le radar.
+window.onLibraryChanged = () => refreshLineups();
 
 async function renderInstantGroupView(group, generation) {
   if (!group) return;
@@ -915,6 +959,8 @@ async function updateBrowseRadar(map, selectedLineup, generation) {
   const inset = document.getElementById("radarInset");
   const img = document.getElementById("radarImg");
   const marker = document.getElementById("radarMarker");
+  const landingMarker = document.getElementById("radarLanding");
+  const trajectory = document.getElementById("radarTrajectory");
   const startWp = getFirstWaypoint(selectedLineup);
 
   if (!hasRadarCalibration(map)) {
@@ -932,6 +978,27 @@ async function updateBrowseRadar(map, selectedLineup, generation) {
     marker.classList.add(sideClassName(selectedLineup.side));
   } else {
     marker.classList.add("hidden");
+  }
+
+  // Point d'impact (relevé par le plugin après un lancer, voir core/impact.py) :
+  // marqueur + trait pointillé depuis le point de lancer. Les coordonnées du SVG
+  // (viewBox 0..100, étiré sur le carré du radar) sont directement les pourcentages.
+  const landing = selectedLineup?.landingPosition;
+  if (startWp && landing) {
+    const from = worldToRadarPercent(map, startWp.position.x, startWp.position.y);
+    const to = worldToRadarPercent(map, landing.x, landing.y);
+    const line = trajectory.querySelector("line");
+    line.setAttribute("x1", from.leftPct);
+    line.setAttribute("y1", from.topPct);
+    line.setAttribute("x2", to.leftPct);
+    line.setAttribute("y2", to.topPct);
+    trajectory.classList.remove("hidden");
+    landingMarker.classList.remove("side-ct", "side-t");
+    landingMarker.classList.add(sideClassName(selectedLineup.side));
+    setRadarMarker(landingMarker, to.leftPct, to.topPct);
+  } else {
+    trajectory.classList.add("hidden");
+    landingMarker.classList.add("hidden");
   }
 }
 
@@ -1437,8 +1504,11 @@ async function onCaptureUpdated() {
   if (draft.waypoint) {
     captureHasWaypoint = true;
     const spotName = document.getElementById("form-spotName").value.trim();
+    const impact = draft.landingPosition
+      ? " Impact enregistré ✓"
+      : " Lance la grenade pour enregistrer son impact.";
     document.getElementById("captureStatusLine").textContent = spotName
-      ? `Capturé : x=${draft.waypoint.position.x.toFixed(1)} y=${draft.waypoint.position.y.toFixed(1)} z=${draft.waypoint.position.z.toFixed(1)} — F6 pour tester.`
+      ? `Capturé : x=${draft.waypoint.position.x.toFixed(1)} y=${draft.waypoint.position.y.toFixed(1)} z=${draft.waypoint.position.z.toFixed(1)} — F6 pour tester.${impact}`
       : `Capturé, mais le nom du spot est requis avant de sauvegarder.`;
     updateSaveButtonState();
     await updateCaptureScreenshot(draft.waypoint.screenshotRef);

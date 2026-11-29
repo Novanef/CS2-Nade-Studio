@@ -88,6 +88,31 @@ def get_player_positions(port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIME
     return response.json().get("positions", [])
 
 
+def get_last_detonation(port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> dict | None:
+    """Dernière détonation de grenade du joueur humain (voir GrenadeTracker côté
+    plugin) : {'sequence','grenadeType','x','y','z'}, ou None si aucune grenade n'a
+    encore explosé depuis le chargement du plugin. `sequence` augmente à chaque
+    détonation — c'est lui qui permet de distinguer un nouveau lancer d'un ancien
+    (voir core/impact.py)."""
+    try:
+        response = requests.get(f"http://localhost:{port}/grenades/last-detonation", timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PluginUnavailableError(str(exc)) from exc
+
+    data = response.json()
+    if not data.get("Found"):
+        return None
+
+    return {
+        "sequence": data["Sequence"],
+        "grenadeType": data["GrenadeType"],
+        "x": data["X"],
+        "y": data["Y"],
+        "z": data["Z"],
+    }
+
+
 def teleport(
     x: float,
     y: float,

@@ -199,13 +199,21 @@ public class TeleportRequest
 
 ## Routes de diagnostic ponctuelles
 
-En plus des routes ci-dessus (illustratives — voir le code réel dans `HttpApiServer.cs` pour la version à jour, qui inclut aussi `/capture/prepare`, `/capture/restore`, `/capture/check` et `/debug/entities`) :
+En plus des routes ci-dessus (illustratives — voir le code réel dans `HttpApiServer.cs` pour la version à jour, qui inclut aussi `/capture/prepare`, `/capture/restore`, `/capture/check`, `/grenades/last-detonation` et `/debug/entities`) :
 
 - `/debug/spawns` (GET) énumère les entités `info_player_terrorist`/`info_player_counterterrorist` de la carte chargée — utilisée pour constituer `app/data/seed/spawnpoints.json` (positions de spawn fixes, jamais capturées par l'utilisateur final, voir `structure-donnees-lineups.md`). **Attention** : renvoie un sur-ensemble incluant des spawns d'autres modes (Wingman notamment) — la vraie liste compétitive a dû être confirmée empiriquement (voir `/debug/player_positions` ci-dessous), pas prise telle quelle.
 - `/debug/player_positions` (GET) renvoie la position de tous les joueurs valides (bots inclus, contrairement à `GetCurrentPosition` qui ne prend que le premier humain) — a servi à échantillonner sur plusieurs rounds équilibrés (5v5, bots ajoutés via `bot_add_t`/`bot_add_ct`) quels spawns du sur-ensemble ci-dessus sont réellement utilisés en compétitif.
 - `/debug/cmd` (POST, `?cmd=...`) exécute une commande console arbitraire côté serveur (`Server.ExecuteCommand`) — a servi à forcer des redémarrages de round (`mp_restartgame 1`) pendant l'échantillonnage. Plus risquée que les autres routes (exécution de commande, pas juste lecture) mais conservée comme outil de diagnostic générique, décision explicite malgré le risque (serveur local uniquement).
 
 Toutes trois laissées en place comme outils de diagnostic réutilisables, pas retirées après usage.
+
+## Suivi des grenades et commandes chat de practice
+
+La logique pure est dans `GrenadeTracker.cs` (sans dépendance CounterStrikeSharp, testée par `plugin/LineupCapturePlugin.Tests`, `dotnet test`) ; `LineupCapturePlugin.RegisterGrenadeEvents()` la branche sur les événements du jeu, en ne tenant compte que du joueur humain :
+
+- **Point d'impact** : `smokegrenade_detonate`, `flashbang_detonate`, `hegrenade_detonate`, `molotov_detonate`, `decoy_started` → `GrenadeTracker.RecordDetonation`, exposé par `GET /grenades/last-detonation` (`{Found, Sequence, GrenadeType, X, Y, Z}`).
+- **`.last`** (chat) : `player_jump` + `grenade_thrown` → dernière position au sol avant le lancer (position du saut si le lâcher a lieu en l'air moins de 1,5 s après), angle au lâcher ; téléportation via `PlayerTeleport.SetPosAng` (setpos/setang, comme `/teleport`).
+- **Stats sur bot** : `player_blind` (durée de flash) et `player_hurt` (`hegrenade` → message immédiat ; `inferno` → dégâts cumulés, rapportés après 1 s sans dégât ; toute autre arme → arme, partie du corps et dégâts), messages chat au joueur, « mortel » à partir de 100 dégâts. Pour mesurer les vrais dégâts d'un ennemi : friendly fire à 100 % (`server-cfg/gamemode_competitive_server.cfg`), kevlar + casque (`item_assaultsuit`, armure remise à 100 après chaque coup) et PV internes à 10000 (le bot ne meurt jamais, `dmg_health` n'est pas plafonné), appliqués au spawn de chaque bot, à `.botplace` et après chaque dégât.
 
 ## Points à valider en développement
 

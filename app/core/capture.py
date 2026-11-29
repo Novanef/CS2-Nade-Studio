@@ -207,6 +207,7 @@ class CaptureDraft:
     spawnPoint: str | None = None
     waypoint: Waypoint | None = None
     editingLineupId: str | None = None
+    landingPosition: Position | None = None
 
 
 class CaptureSession:
@@ -239,6 +240,7 @@ class CaptureSession:
         pas en dernier."""
         previous = self.draft
         waypoint = None
+        landing = None
         if (
             previous is not None
             and previous.editingLineupId is None
@@ -247,6 +249,7 @@ class CaptureSession:
             and previous.spawnPoint == spawnPoint
         ):
             waypoint = previous.waypoint
+            landing = previous.landingPosition
             if waypoint is not None:
                 waypoint.movement = movement
                 waypoint.clickType = clickType
@@ -265,6 +268,7 @@ class CaptureSession:
             spawnPoint=spawnPoint,
             editingLineupId=editingLineupId,
             waypoint=waypoint,
+            landingPosition=landing,
         )
         return self.draft
 
@@ -287,6 +291,7 @@ class CaptureSession:
             spawnPoint=lineup.spawnPoint,
             waypoint=wp,
             editingLineupId=lineup.id,
+            landingPosition=lineup.landingPosition,
         )
         return self.draft
 
@@ -460,6 +465,7 @@ def new_lineup_dict(draft: CaptureDraft, source: str) -> dict:
         "createdAt": now,
         "updatedAt": now,
         "waypoints": [draft.waypoint.to_dict()],
+        "landingPosition": draft.landingPosition.to_dict() if draft.landingPosition else None,
     }
 
 
@@ -478,5 +484,6 @@ def updated_lineup_fields(draft: CaptureDraft) -> dict:
         "spotName": draft.spotName,
         "notes": draft.notes,
         "waypoints": [draft.waypoint],
+        "landingPosition": draft.landingPosition,
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
