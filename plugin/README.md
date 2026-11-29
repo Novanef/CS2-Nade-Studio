@@ -54,8 +54,4 @@ dotnet test LineupCapturePlugin.Tests
 
 Ne couvre que la logique pure (`GrenadeTracker.cs`) ; le branchement aux événements du jeu se vérifie en jeu.
 
-**Sans joueur connecté** (ex. pour valider juste l'API), lancer le serveur avec `+sv_hibernate_when_empty 0` — sinon le serveur hiberne et les requêtes peuvent expirer (voir CLAUDE.md, section "points résolus").
-
-## Points non vérifiés
-
-Voir la section correspondante dans `CLAUDE.md` (racine du repo).
+**Sans joueur connecté** (ex. pour valider juste l'API), lancer le serveur avec `+sv_hibernate_when_empty 0` — sinon le serveur hiberne et les requêtes peuvent expirer (voir CLAUDE.md, section « Canal application ↔ plugin »).

@@ -185,8 +185,6 @@ public class LineupCapturePlugin : BasePlugin
     {
         // Point d'impact : la détonation des grenades du joueur humain uniquement (pas
         // celles des bots). "molotov" couvre aussi l'incendiaire CT, comme côté app.
-        // À vérifier en jeu : si molotov_detonate ne se déclenche pas sur ce build,
-        // basculer sur EventInfernoStartburn (qui n'a pas de Userid).
         RegisterEventHandler<EventSmokegrenadeDetonate>((e, _) => OnDetonation(e.Userid, "smoke", e.X, e.Y, e.Z));
         RegisterEventHandler<EventFlashbangDetonate>((e, _) => OnDetonation(e.Userid, "flash", e.X, e.Y, e.Z));
         RegisterEventHandler<EventHegrenadeDetonate>((e, _) => OnDetonation(e.Userid, "he", e.X, e.Y, e.Z));
@@ -318,8 +316,6 @@ public class LineupCapturePlugin : BasePlugin
     //   comme dans OpenPrefirePrac — écrire ces champs dans le même tick que `Teleport()`
     //   n'a pas semblé fiable pour eux (raison exacte non documentée côté OpenPrefirePrac,
     //   repris tel quel par prudence plutôt que de re-tester une variante plus simple).
-    // Non testé en conditions réelles sur ce projet (pas de bot connecté au moment de
-    // l'implémentation) — à vérifier en jeu, voir CLAUDE.md "Points non encore vérifiés".
     // bot_add_t/bot_add_ct ajoutent un bot à l'équipe demandée (repris d'OpenPrefirePrac) ;
     // il n'existe pas de commande bot_add générique prenant l'équipe en paramètre.
     private const int MaxBotAddAttempts = 4;

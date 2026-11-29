@@ -20,6 +20,36 @@ Il ne télécharge pas Metamod/CounterStrikeSharp lui-même (leurs URLs de relea
 
 **Serveur qui refuse de démarrer (« Accès refusé » sur `cs2.exe`)** : fermer l'anti-cheat FACEIT, qui bloque tout processus nommé `cs2.exe` autre que le client lancé par Steam (voir README).
 
+## Mettre à jour le serveur (après une mise à jour CS2)
+
+Client et serveur dédié sont la même application Steam (730) et les mêmes fichiers. Le client Steam se met à jour tout seul : il suffit de **recopier son dossier `game/`**. C'est environ 12 minutes de copie locale (~67 Go), contre plus d'une heure de téléchargement par SteamCMD, et la version du serveur correspond forcément à celle du client. SteamCMD est à éviter : il lui arrive d'ignorer `force_install_dir`, même avec un chemin absolu, et de tout télécharger dans son propre dossier.
+
+Serveur arrêté, et sans lancer ni mettre à jour CS2 pendant la copie :
+
+```powershell
+$client = "C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game"
+$server = "D:\Documents\Github\cs2server"
+
+# 1. Mettre l'ancien serveur de côté (il contient nos addons)
+Rename-Item "$server\game" game.old
+
+# 2. Copier le jeu du client (les replays ne servent à rien côté serveur)
+robocopy $client "$server\game" /E /MT:16 /R:2 /W:2 /NFL /NDL /NP /XD "$client\csgo\replays"
+
+# 3. Recopier Metamod, CounterStrikeSharp et notre plugin
+robocopy "$server\game.old\csgo\addons" "$server\game\csgo\addons" /E /NFL /NDL /NP
+
+# 4. Hook Metamod dans gameinfo.gi, config practice, et nouvelle version de CS#
+.\scripts\setup-server.ps1 -InstallDir $server -SkipSteamCmd -SkipVerify `
+    -CounterStrikeSharpZip C:\downloads\counterstrikesharp-with-runtime-windows-<version>.zip
+```
+
+Robocopy renvoie un code de sortie inférieur à 8 en cas de succès : 1 signifie « fichiers copiés », ce n'est pas une erreur.
+
+**Mettre aussi à jour CounterStrikeSharp à chaque mise à jour du jeu.** Avec une version en retard, le serveur démarre normalement, puis crashe dès la connexion du joueur (`0xc0000005` dans `counterstrikesharp.dll` dans l'Observateur d'événements, aucune ligne de log). Comparer la FileVersion de `addons\counterstrikesharp\api\CounterStrikeSharp.API.dll` avec la dernière release (`https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest`). Si CS# est déjà à jour, omettre `-CounterStrikeSharpZip`.
+
+**Vérifier** que `ClientVersion`/`PatchVersion` de `cs2server\game\csgo\steam.inf` sont identiques à ceux du client (`$client\csgo\steam.inf`), puis démarrer le serveur et tester `curl http://localhost:5050/position` une fois connecté. Supprimer `game.old` après validation en jeu, ainsi qu'un éventuel `steamcmd\steamapps\downloading\730` laissé par un téléchargement SteamCMD interrompu.
+
 ## 1. Serveur dédié CS2 (via SteamCMD)
 
 Contrairement à CS:GO, CS2 n'a pas d'App ID séparé pour le serveur dédié — c'est le même App ID que le client : **730**.
@@ -28,7 +58,7 @@ Contrairement à CS:GO, CS2 n'a pas d'App ID séparé pour le serveur dédié �
 steamcmd.exe +force_install_dir D:\Documents\Github\cs2server +login anonymous +app_update 730 validate +quit
 ```
 
-**Toujours un chemin absolu.** Un chemin relatif avec `..` (ex. `../cs2server`) n'est pas fiablement résolu par SteamCMD — il est régulièrement ignoré silencieusement, et les fichiers atterrissent dans `steamcmd\steamapps\common\Counter-Strike Global Offensive\game` au lieu du dossier voulu. C'est un bug connu et documenté de SteamCMD (pas spécifique à ce projet), pas un problème d'ordre des commandes — `force_install_dir` avant `login` (déjà le cas ci-dessus) reste correct.
+**Toujours un chemin absolu** : SteamCMD ne résout pas fiablement un chemin relatif avec `..`. Même avec un chemin absolu, il lui arrive d'ignorer `force_install_dir` et d'installer dans `steamcmd\steamapps\common\Counter-Strike Global Offensive\game`. Il faut donc vérifier où les fichiers ont atterri. Pour une installation initiale, copier le `game/` du client Steam fonctionne aussi (voir « Mettre à jour le serveur »).
 
 Une fois terminé, `cs2.exe` se trouve dans `cs2server\game\bin\win64\cs2.exe`.
 
