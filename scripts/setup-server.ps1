@@ -31,6 +31,11 @@
     Chemin vers l'archive CounterStrikeSharp "with runtime" (build Windows) déjà
     téléchargée.
 
+.PARAMETER MultiAddonManagerZip
+    Chemin vers l'archive MultiAddonManager (build Windows, Source2ZE) déjà
+    téléchargée. Monte l'addon Workshop nadestudio (HUD + menus radio) chez le
+    client. Comme CS#, à mettre à jour après chaque mise à jour de CS2.
+
 .PARAMETER PluginBuildDir
     Dossier de sortie de compilation du plugin (contient LineupCapturePlugin.dll),
     typiquement plugin\LineupCapturePlugin\bin\Release\net10.0\.
@@ -64,6 +69,7 @@ param(
 
     [string]$MetamodZip,
     [string]$CounterStrikeSharpZip,
+    [string]$MultiAddonManagerZip,
     [string]$PluginBuildDir,
 
     [string]$ServerCfgDir = (Join-Path $PSScriptRoot "..\server-cfg"),
@@ -197,6 +203,19 @@ if ($CounterStrikeSharpZip) {
     }
 }
 
+# --- 3b. MultiAddonManager ---
+#     L'archive contient addons\ (avec son .vdf déjà dans addons\metamod\) et
+#     cfg\multiaddonmanager\ : extraite dans csgo\. Sa config par défaut est
+#     ensuite remplacée par celle du repo (étape 5).
+
+if ($MultiAddonManagerZip) {
+    Write-Step "Installation de MultiAddonManager"
+    if (-not (Test-Path $MultiAddonManagerZip)) {
+        throw "MultiAddonManagerZip introuvable : $MultiAddonManagerZip"
+    }
+    Expand-Archive -Path $MultiAddonManagerZip -DestinationPath $Csgo -Force
+}
+
 # --- 4. Plugin LineupCapturePlugin ---
 
 if ($PluginBuildDir) {
@@ -218,25 +237,29 @@ if ($PluginBuildDir) {
 
 Write-Step "Configs serveur depuis $ServerCfgDir"
 $ServerCfgDir = [System.IO.Path]::GetFullPath($ServerCfgDir)
-$repoCfgs = @(Get-ChildItem -Path $ServerCfgDir -Filter "*.cfg" -File -ErrorAction SilentlyContinue)
+# Sous-dossiers compris (ex. multiaddonmanager\multiaddonmanager.cfg), copiés au
+# même chemin relatif sous cfg\.
+$repoCfgs = @(Get-ChildItem -Path $ServerCfgDir -Filter "*.cfg" -File -Recurse -ErrorAction SilentlyContinue)
 if ($repoCfgs.Count -eq 0) {
     throw "Aucune config .cfg trouvée dans $ServerCfgDir — la config practice versionnée est introuvable."
 }
 New-Item -ItemType Directory -Force -Path $CfgDir | Out-Null
 
 foreach ($repoCfg in $repoCfgs) {
-    $dest = Join-Path $CfgDir $repoCfg.Name
+    $relative = $repoCfg.FullName.Substring($ServerCfgDir.TrimEnd('\').Length + 1)
+    $dest = Join-Path $CfgDir $relative
+    New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
     if (Test-Path $dest) {
         if ((Get-FileHash $dest).Hash -eq (Get-FileHash $repoCfg.FullName).Hash) {
-            Write-Host "$($repoCfg.Name) déjà à jour."
+            Write-Host "$relative déjà à jour."
             continue
         }
         $backup = "$dest.$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
         Copy-Item -Path $dest -Destination $backup
-        Write-Warn "$($repoCfg.Name) différait de la version du repo — ancienne version sauvegardée dans $backup. Reporter dans server-cfg\ les modifications à garder."
+        Write-Warn "$relative différait de la version du repo — ancienne version sauvegardée dans $backup. Reporter dans server-cfg\ les modifications à garder."
     }
     Copy-Item -Path $repoCfg.FullName -Destination $dest -Force
-    Write-Host "$($repoCfg.Name) copié."
+    Write-Host "$relative copié."
 }
 
 # --- 6. Vérification finale ---
