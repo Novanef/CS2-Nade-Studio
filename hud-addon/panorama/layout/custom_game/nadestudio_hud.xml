@@ -1,0 +1,13 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/custom_game/nadestudio_hud.css" />
+	</styles>
+
+	<Panel class="Root">
+		<Panel id="ns_panel">
+			<Label class="Title" text="Nade Studio" />
+			<Label id="ns_line1" class="Line" text="{s:line}" />
+			<Label class="Line" text="[1] .botadd   [2] .botkick   [3] .botclear" />
+		</Panel>
+	</Panel>
+</root>

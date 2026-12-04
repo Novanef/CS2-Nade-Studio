@@ -1,0 +1,146 @@
+// Menus radio de Nade Studio (modele Movement Hub) : ouverts une fois avec une touche
+// radio, ils se rouvrent apres chaque entree. 1-4 reprennent le changement d'arme ;
+// 9 bascule entre le menu Grenades (radio) et le menu Bots (radio1). 9 entrees max :
+// 0 ferme le menu (impose par le jeu), une 10e entree tombe sur une touche lettre.
+"RadioPanel.txt"
+{
+    "Groups"
+    {
+        "nadestudio_grenades"
+        {
+            "hotkey"    "0"
+            "timeout"   "9999999"
+
+            "Commands"
+            {
+                "slot1"
+                {
+                    "hotkey"    "1"
+                    "label"     "1 - Arme principale"
+                    "cmd"       "slot1; radio"
+                }
+
+                "slot2"
+                {
+                    "hotkey"    "2"
+                    "label"     "2 - Arme secondaire"
+                    "cmd"       "slot2; radio"
+                }
+
+                "slot3"
+                {
+                    "hotkey"    "3"
+                    "label"     "3 - Couteau"
+                    "cmd"       "slot3; radio"
+                }
+
+                "slot4"
+                {
+                    "hotkey"    "4"
+                    "label"     "4 - Grenades"
+                    "cmd"       "slot4; radio"
+                }
+
+                "rethrow"
+                {
+                    "hotkey"    "5"
+                    "label"     "5 - Relancer la grenade"
+                    "cmd"       "say .rethrow; radio"
+                }
+
+                "last"
+                {
+                    "hotkey"    "6"
+                    "label"     "6 - Dernier lancer"
+                    "cmd"       "say .last; radio"
+                }
+
+                "clearnades"
+                {
+                    "hotkey"    "7"
+                    "label"     "7 - Effacer les grenades"
+                    "cmd"       "say .clearnades; radio"
+                }
+
+                "next"
+                {
+                    "hotkey"    "9"
+                    "label"     "9 - Menu Bots"
+                    "cmd"       "radio1"
+                }
+            }
+        }
+
+        "nadestudio_bots"
+        {
+            "hotkey"    "1"
+            "timeout"   "9999999"
+
+            "Commands"
+            {
+                "slot1"
+                {
+                    "hotkey"    "1"
+                    "label"     "1 - Arme principale"
+                    "cmd"       "slot1; radio1"
+                }
+
+                "slot2"
+                {
+                    "hotkey"    "2"
+                    "label"     "2 - Arme secondaire"
+                    "cmd"       "slot2; radio1"
+                }
+
+                "slot3"
+                {
+                    "hotkey"    "3"
+                    "label"     "3 - Couteau"
+                    "cmd"       "slot3; radio1"
+                }
+
+                "slot4"
+                {
+                    "hotkey"    "4"
+                    "label"     "4 - Grenades"
+                    "cmd"       "slot4; radio1"
+                }
+
+                "botplace"
+                {
+                    "hotkey"    "5"
+                    "label"     "5 - Placer un bot"
+                    "cmd"       "say .botplace; radio1"
+                }
+
+                "botadd"
+                {
+                    "hotkey"    "6"
+                    "label"     "6 - Ajouter un bot"
+                    "cmd"       "say .botadd; radio1"
+                }
+
+                "botkick"
+                {
+                    "hotkey"    "7"
+                    "label"     "7 - Retirer le bot le plus proche"
+                    "cmd"       "say .botkick; radio1"
+                }
+
+                "botclear"
+                {
+                    "hotkey"    "8"
+                    "label"     "8 - Retirer tous les bots"
+                    "cmd"       "say .botclear; radio1"
+                }
+
+                "next"
+                {
+                    "hotkey"    "9"
+                    "label"     "9 - Menu Grenades"
+                    "cmd"       "radio"
+                }
+            }
+        }
+    }
+}

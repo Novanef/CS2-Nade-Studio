@@ -72,6 +72,12 @@ Procédure complète dans `docs/installation-locale.md` (section « Mettre à jo
 - **Stats sur bot** (`GrenadeTracker.cs`, logique pure testée par `plugin/LineupCapturePlugin.Tests`) : PV internes du bot à 10000 pour que `dmg_health` de `player_hurt` donne les vrais dégâts, friendly fire à 100 % dans `server-cfg/`. Couleurs du chat : pas de jaune/orange/sable (illisible sur les cartes sableuses).
 - **Version de CS#** : `CounterStrikeSharp.API` cible `net10.0` (depuis 1.0.371).
 
+### HUD en jeu et menu radio (`hud-addon/`, en cours)
+
+- **HUD** : entité `custom_hud_layout` créée à la volée par le plugin (`HudLayout.cs`, API native CS# ≥ 1.0.374) ; `StrLayout` = chemin du fichier **source** `.xml` (pas `.vxml`/`.vxml_c` : rien ne s'affiche, sans erreur) ; créée au début d'un round ; état par joueur renvoyé quelques secondes après le spawn. Sources dans `hud-addon/`, compilées par `resourcecompiler.exe` des Workshop Tools vers `game/csgo_addons/nadestudio/`.
+- **Menu radio** (`hud-addon/resource/ui/radiopanel.txt`, modèle de la carte Workshop « Movement Hub ») : chaque entrée exécute une commande **côté client** (`say .xxx; radio` → rouvre le menu). 9 entrées max sur 1–9 (0 ferme le menu, une 10ᵉ tombe sur une touche lettre). Un `radiopanel.txt` en vrac dans le client est ignoré (le fichier existe dans les VPK) : il faut un **addon monté**.
+- **Le serveur ne peut pas ouvrir le menu radio** : `radio` n'a que le flag `[client]`, refusé par `ExecuteClientCommand` ; un `point_script` créé à la volée ne s'exécute pas (et a coïncidé avec un blocage du serveur). Le joueur l'ouvre une fois avec sa touche radio.
+
 ### App
 
 - **Capture limitée à la fenêtre CS2** : `PrintWindow(hwnd, ..., PW_RENDERFULLCONTENT)` + `GetDIBits`, encodage PNG par `mss.tools.to_png` (`_capture_window_rgb()` dans `app/core/capture.py`) — un grab de région capturerait les fenêtres superposées (CS2 est en plein écran sans bordure). Fenêtre trouvée par `EnumWindows` + titre `"Counter-Strike 2"`, en excluant le processus lancé avec `-dedicated`. Viseur magenta redessiné par l'app (celui du jeu est masqué).

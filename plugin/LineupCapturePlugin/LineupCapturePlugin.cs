@@ -25,6 +25,9 @@ public class LineupCapturePlugin : BasePlugin
     // Bots déjà placés (.botplace/.botadd), que .botadd ne reprend pas — BotRoster.cs.
     private readonly BotRoster _bots = new();
 
+    // HUD en jeu (prototype) — HudLayout.cs.
+    private readonly HudLayout _hud = new();
+
     // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
     // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
     // que le bot ne meure jamais. Le message indique « mortel » à partir de 100 dégâts,
@@ -113,6 +116,27 @@ public class LineupCapturePlugin : BasePlugin
         // de masquer ".rethrow".
         AddCommandListener("say", OnSayCommand);
         AddCommandListener("say_team", OnSayCommand);
+
+        RegisterHud();
+    }
+
+    private void RegisterHud()
+    {
+        RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            _hud.EnsureSpawned();
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventPlayerSpawn>((e, _) =>
+        {
+            var player = e.Userid;
+            if (!IsHuman(player))
+                return HookResult.Continue;
+            // Renvoyé après coup : le client n'a peut-être pas encore chargé la mise en page.
+            AddTimer(0.5f, () => _hud.SetLine(player!, "Prêt"));
+            AddTimer(2.5f, () => _hud.SetLine(player!, "Prêt"));
+            return HookResult.Continue;
+        });
     }
 
     private HookResult OnSayCommand(CCSPlayerController? player, CommandInfo info)
@@ -135,8 +159,20 @@ public class LineupCapturePlugin : BasePlugin
             return HookResult.Handled; // masque la commande du chat des autres joueurs
         }
 
+        // Prototype HUD : montre que la commande (tapée ou envoyée par le menu radio) est
+        // bien arrivée jusqu'au plugin.
+        if (text.StartsWith('.'))
+            _hud.SetLine(player, $"Dernière commande : {text}");
+
         switch (text.ToLowerInvariant())
         {
+            case ".hud":
+                // Prototype : (re)crée l'entité HUD sans attendre un début de round (utile
+                // après un rechargement à chaud du plugin).
+                _hud.Respawn();
+                AddTimer(0.5f, () => _hud.SetLine(player, "HUD recréé"));
+                return HookResult.Handled;
+
             case ".rethrow":
                 // sv_rethrow_last_grenade est une commande native sv_cheats parfaitement
                 // fonctionnelle, mais un client connecté ne peut pas l'exécuter lui-même :
