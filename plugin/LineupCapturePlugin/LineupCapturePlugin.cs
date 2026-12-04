@@ -22,6 +22,9 @@ public class LineupCapturePlugin : BasePlugin
     private readonly FireDamageAggregator _fireDamage = new();
     private readonly Dictionary<int, string> _fireVictimNames = new();
 
+    // Bots déjà placés (.botplace/.botadd), que .botadd ne reprend pas — BotRoster.cs.
+    private readonly BotRoster _bots = new();
+
     // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
     // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
     // que le bot ne meure jamais. Le message indique « mortel » à partir de 100 dégâts,
@@ -156,8 +159,31 @@ public class LineupCapturePlugin : BasePlugin
 
             case ".botplace":
                 Console.WriteLine($"[LineupCapturePlugin] .botplace reçu de {player.PlayerName}");
-                PlaceBotOnPlayer(player);
+                PlaceBotOnPlayer(player, ".botplace", ChooseFarthestBot);
                 return HookResult.Handled; // masque le ".botplace" du chat des autres joueurs
+
+            case ".botadd":
+                // Comme .botplace, mais ne reprend jamais un bot déjà placé : permet d'en
+                // poser plusieurs (un bot_add_* si tous ceux de l'équipe sont déjà placés).
+                PlaceBotOnPlayer(player, ".botadd", ChooseUnplacedBot);
+                return HookResult.Handled;
+
+            case ".botkick":
+                KickNearestBot(player);
+                return HookResult.Handled;
+
+            case ".botclear":
+                // bot_kick sans argument retire tous les bots (et remet bot_quota à 0,
+                // sinon le quota les ferait revenir) — même commande que l'app avant
+                // une téléportation.
+                Server.ExecuteCommand("bot_kick");
+                player.PrintToChat(ChatPrefix + "Tous les bots ont été retirés.");
+                return HookResult.Handled;
+
+            case ".help":
+                foreach (var (command, description) in ChatHelp.Commands)
+                    player.PrintToChat($" {ChatColors.Magenta}{command}{ChatColors.Default} : {description}");
+                return HookResult.Handled;
 
             case ".last":
                 // Ramène au dernier lancer : dernière position au sol (avant le saut pour un
@@ -217,6 +243,10 @@ public class LineupCapturePlugin : BasePlugin
         {
             var spawned = e.Userid;
             if (spawned is { IsValid: true, IsBot: true })
+            {
+                // Réapparu (nouveau round) ou nouveau bot sur un slot libéré : plus à sa
+                // place, .botadd peut le reprendre.
+                _bots.Forget(spawned.Slot);
                 AddTimer(0.1f, () =>
                 {
                     if (!spawned.IsValid)
@@ -224,6 +254,7 @@ public class LineupCapturePlugin : BasePlugin
                     spawned.GiveNamedItem("item_assaultsuit");
                     RestoreBotKit(spawned);
                 });
+            }
             return HookResult.Continue;
         });
 
@@ -234,7 +265,10 @@ public class LineupCapturePlugin : BasePlugin
         RegisterEventHandler<EventPlayerBlind>((e, _) =>
         {
             if (IsBotHitByHuman(e.Userid, e.Attacker))
+            {
                 e.Attacker!.PrintToChat(ChatPrefix + BotStatsMessages.Flash(e.Userid!.PlayerName, e.BlindDuration, Chat));
+                RestoreBotAngles(e.Userid);
+            }
             return HookResult.Continue;
         });
         RegisterEventHandler<EventPlayerHurt>((e, _) =>
@@ -244,6 +278,7 @@ public class LineupCapturePlugin : BasePlugin
             if (!IsBotHitByHuman(victim, attacker))
                 return HookResult.Continue;
 
+            RestoreBotAngles(victim!);
             switch (GrenadeTracker.ClassifyDamageWeapon(e.Weapon))
             {
                 case DamageKind.He:
@@ -320,26 +355,96 @@ public class LineupCapturePlugin : BasePlugin
     // il n'existe pas de commande bot_add générique prenant l'équipe en paramètre.
     private const int MaxBotAddAttempts = 4;
 
-    private void PlaceBotOnPlayer(CCSPlayerController player, int botAddAttempt = 0)
+    // Un bot placé touché pivotait une fois vers une direction fixe : mesuré via
+    // /debug/player_positions, ses yeux restent à l'angle du setang jusqu'au dégât, puis
+    // rejoignent en ~1 s sa visée interne (Bot.LookYaw/LookPitch, restée sur l'ancienne
+    // direction) et oscillent autour — le dégât réveille l'IA. On la rendort, on aligne sa
+    // visée interne sur l'angle de placement et on remet les yeux, au tick suivant puis
+    // un peu plus tard, faute de savoir exactement quand le moteur réveille le bot.
+    private void RestoreBotAngles(CCSPlayerController bot)
     {
+        if (_bots.PlacedAngles(bot.Slot) is not { } angles)
+            return;
+
+        var setang = FormattableString.Invariant($"setang {angles.Pitch} {angles.Yaw} 0");
+        void Apply()
+        {
+            if (!bot.IsValid || bot.PlayerPawn.Value?.Bot is not { } ai)
+                return;
+            ai.IsSleeping = true;
+            ai.LookPitch = angles.Pitch;
+            ai.LookYaw = angles.Yaw;
+            bot.ExecuteClientCommandFromServer(setang);
+        }
+        Server.NextFrame(Apply);
+        AddTimer(0.2f, Apply);
+    }
+
+    // Bots vivants (pawn positionné), éventuellement restreints à une équipe.
+    private static List<CCSPlayerController> AliveBots(CsTeam? team = null)
+        => Utilities.GetPlayers()
+            .Where(p => p is { IsValid: true, IsBot: true, PawnIsAlive: true } && (team is null || p.Team == team)
+                        && p.PlayerPawn.Value?.AbsOrigin != null)
+            .ToList();
+
+    private static BotInfo ToBotInfo(CCSPlayerController bot) => new(bot.Slot, ToVec3(bot.PlayerPawn.Value!.AbsOrigin!));
+
+    private CCSPlayerController? ChooseFarthestBot(List<CCSPlayerController> teamBots, Vector origin)
+        => teamBots.OrderByDescending(p => DistanceSquared(p.PlayerPawn.Value!.AbsOrigin!, origin)).FirstOrDefault();
+
+    private CCSPlayerController? ChooseUnplacedBot(List<CCSPlayerController> teamBots, Vector origin)
+    {
+        var slot = _bots.ChooseBotToAdd(teamBots.Select(ToBotInfo));
+        return teamBots.FirstOrDefault(b => b.Slot == slot);
+    }
+
+    private void KickNearestBot(CCSPlayerController player)
+    {
+        var origin = player.PlayerPawn.Value?.AbsOrigin;
+        if (origin is null)
+            return;
+
+        var bots = AliveBots();
+        var slot = BotRoster.ChooseBotToKick(bots.Select(ToBotInfo), ToVec3(origin));
+        var bot = bots.FirstOrDefault(b => b.Slot == slot);
+        if (bot is null)
+        {
+            player.PrintToChat(ChatPrefix + "Aucun bot à retirer.");
+            return;
+        }
+
+        // bot_kick <nom> (plutôt que kickid) décrémente bot_quota : le bot n'est pas
+        // remplacé aussitôt par le quota.
+        var name = bot.PlayerName;
+        _bots.Forget(bot.Slot);
+        Server.ExecuteCommand($"bot_kick \"{name}\"");
+        player.PrintToChat(ChatPrefix + $"{Chat.Name}{name}{Chat.Default} retiré.");
+    }
+
+    private void PlaceBotOnPlayer(
+        CCSPlayerController player,
+        string commandName,
+        Func<List<CCSPlayerController>, Vector, CCSPlayerController?> chooseBot,
+        int botAddAttempt = 0)
+    {
+        if (!player.IsValid)
+            return;
+
         var humanPawn = player.PlayerPawn.Value;
         if (humanPawn?.AbsOrigin is null || humanPawn.EyeAngles is null)
             return;
 
         var origin = humanPawn.AbsOrigin;
         var team = player.Team;
-        var bot = Utilities.GetPlayers()
-            .Where(p => p is { IsValid: true, IsBot: true, PawnIsAlive: true } && p.Team == team
-                        && p.PlayerPawn.Value?.AbsOrigin != null)
-            .OrderByDescending(p => DistanceSquared(p.PlayerPawn.Value!.AbsOrigin!, origin))
-            .FirstOrDefault();
+        var bot = chooseBot(AliveBots(team), origin);
 
         var botPawn = bot?.PlayerPawn.Value;
         if (bot is null || botPawn is null)
         {
             if (botAddAttempt >= MaxBotAddAttempts)
             {
-                Console.WriteLine($"[LineupCapturePlugin] .botplace : impossible d'obtenir un bot dans l'équipe {team} (bot_add_* sans effet après {MaxBotAddAttempts} tentatives)");
+                Console.WriteLine($"[LineupCapturePlugin] {commandName} : impossible d'obtenir un bot dans l'équipe {team} (bot_add_* sans effet après {MaxBotAddAttempts} tentatives)");
+                player.PrintToChat(ChatPrefix + "Impossible d'ajouter un bot.");
                 return;
             }
 
@@ -347,9 +452,11 @@ public class LineupCapturePlugin : BasePlugin
             // placement une fois qu'il a rejoint (le spawn n'est pas synchrone — même délai
             // de 0.5s qu'OpenPrefirePrac avant de manipuler un bot fraîchement ajouté).
             Server.ExecuteCommand(team == CsTeam.Terrorist ? "bot_add_t" : "bot_add_ct");
-            AddTimer(0.5f, () => PlaceBotOnPlayer(player, botAddAttempt + 1));
+            AddTimer(0.5f, () => PlaceBotOnPlayer(player, commandName, chooseBot, botAddAttempt + 1));
             return;
         }
+
+        _bots.MarkPlaced(bot.Slot, humanPawn.EyeAngles.X, humanPawn.EyeAngles.Y);
 
         // Sans ça, le bot continue de bouger et de tourner la tête selon sa propre IA
         // (poursuite d'ennemi mémorisé, chemin de patrouille, visée...) juste après le
@@ -366,6 +473,8 @@ public class LineupCapturePlugin : BasePlugin
         //   un bot juste après son spawn, avant que son IA ne s'engage.
         FreezeBot(botPawn);
         botPawn.Bot!.IsSleeping = true;
+        botPawn.Bot.LookPitch = humanPawn.EyeAngles.X; // visée interne, voir RestoreBotAngles
+        botPawn.Bot.LookYaw = humanPawn.EyeAngles.Y;
 
         // Teleport() penche tout le corps/hitbox dès qu'un pitch non nul est passé (même
         // limitation moteur documentée pour la téléportation du joueur, voir CLAUDE.md et

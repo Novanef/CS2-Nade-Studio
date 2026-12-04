@@ -13,12 +13,13 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
 
-  <!-- Ne teste que la logique pure du plugin (GrenadeTracker.cs, aucune dépendance
+  <!-- Ne teste que la logique pure du plugin (GrenadeTracker.cs, BotRoster.cs, aucune dépendance
        CounterStrikeSharp) : le fichier est compilé directement ici plutôt que via une
        ProjectReference, qui tirerait le runtime natif de CS# sans pouvoir l'exécuter
        hors du serveur. Le câblage aux événements du jeu se vérifie en jeu. -->
   <ItemGroup>
     <Compile Include="..\LineupCapturePlugin\GrenadeTracker.cs" Link="GrenadeTracker.cs" />
+    <Compile Include="..\LineupCapturePlugin\BotRoster.cs" Link="BotRoster.cs" />
   </ItemGroup>
 
 </Project>

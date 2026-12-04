@@ -448,10 +448,19 @@ public class HttpApiServer
                 x = pawn.AbsOrigin.X,
                 y = pawn.AbsOrigin.Y,
                 z = pawn.AbsOrigin.Z,
+                // Diagnostic de la rotation d'un bot figé quand il est touché : quel angle
+                // bouge (yeux, corps, v_angle, visée de l'IA) ?
+                eyeAngles = Angles(pawn.EyeAngles),
+                absRotation = Angles(pawn.AbsRotation),
+                vAngle = Angles(pawn.V_angle),
+                botLook = pawn.Bot is { } bot ? new[] { bot.LookPitch, bot.LookYaw } : null,
+                botSleeping = pawn.Bot?.IsSleeping,
             });
         }
         return result;
     }
+
+    private static float[]? Angles(QAngle? a) => a is null ? null : new[] { a.X, a.Y, a.Z };
 
     private uint? GetCurrentHideHud()
     {
