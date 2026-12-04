@@ -2,3 +2,5 @@
 # scripts/setup-server.ps1 (comparaison par hash) : pas de conversion de fins de ligne.
 server-cfg/*.cfg -text
 library/*.zip filter=lfs diff=lfs merge=lfs -text
+# Scripts batch : cmd.exe exige des fins de ligne CRLF (sinon goto/labels peu fiables).
+*.bat text eol=crlf
