@@ -209,7 +209,7 @@ public class LineupCapturePlugin : BasePlugin
 
             case ".clearnades":
                 Console.WriteLine($"[LineupCapturePlugin] .clearnades reçu de {player.PlayerName}");
-                RemoveAllGrenadeEffects();
+                Server.NextFrame(ClearGrenadesTimed); // hors du traitement de la commande, voir RemoveAllGrenadeEffects
                 return HookResult.Handled; // masque le ".clearnades" du chat des autres joueurs
 
             case ".botplace":
@@ -609,13 +609,28 @@ public class LineupCapturePlugin : BasePlugin
     // ci-dessus pour le détail de pourquoi .Remove() est nécessaire pour la fumée/le feu
     // déjà détonés. Ici en un seul passage immédiat (pas de boucle par tick), puisqu'il
     // s'agit d'un nettoyage ponctuel à la demande plutôt que d'un état continu.
+    //
+    // Un seul parcours des entités (FindAllEntitiesByDesignerName en refaisait un complet
+    // par nom, 8 en tout) : `.clearnades` a pris 458 ms une fois, et appelé pendant le
+    // traitement de la commande chat, le moteur a déconnecté le joueur pour dépassement
+    // du budget CPU de ses messages (NETWORK_DISCONNECT_OVERFLOW). D'où aussi l'appel
+    // différé par Server.NextFrame côté `.clearnades`.
+    private static readonly HashSet<string> EffectDesignerNameSet = new(EffectDesignerNames);
+
     private static void RemoveAllGrenadeEffects()
     {
-        foreach (var name in EffectDesignerNames)
+        foreach (var entity in Utilities.GetAllEntities())
         {
-            foreach (var entity in Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(name))
+            if (entity.IsValid && EffectDesignerNameSet.Contains(entity.DesignerName))
                 entity.Remove();
         }
+    }
+
+    private static void ClearGrenadesTimed()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        RemoveAllGrenadeEffects();
+        Console.WriteLine($"[LineupCapturePlugin] .clearnades : {watch.ElapsedMilliseconds} ms");
     }
 
     public override void Unload(bool hotReload)
