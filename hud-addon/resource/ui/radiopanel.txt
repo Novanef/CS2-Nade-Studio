@@ -1,7 +1,8 @@
 // Menus radio de Nade Studio (modele Movement Hub) : ouverts une fois avec une touche
-// radio, ils se rouvrent apres chaque entree. 1-4 reprennent le changement d'arme ;
-// 9 bascule entre le menu Grenades (radio) et le menu Bots (radio1). 9 entrees max :
-// 0 ferme le menu (impose par le jeu), une 10e entree tombe sur une touche lettre.
+// radio, ils se rouvrent apres chaque entree. Groupe N = commande radio/radio1/2/3.
+// Grenades (0) et Bots (1) : 1-4 reprennent le changement d'arme, 9 bascule entre eux,
+// 8 du menu Grenades ouvre les cartes (2 pages : 2 et 3). 9 entrees max : 0 ferme le
+// menu (impose par le jeu), une 10e entree tombe sur une touche lettre.
 "RadioPanel.txt"
 {
     "Groups"
@@ -60,6 +61,13 @@
                     "hotkey"    "7"
                     "label"     "7 - Effacer les grenades"
                     "cmd"       "say .clearnades; radio"
+                }
+
+                "maps"
+                {
+                    "hotkey"    "8"
+                    "label"     "8 - Changer de carte"
+                    "cmd"       "radio2"
                 }
 
                 "next"
@@ -138,6 +146,122 @@
                 {
                     "hotkey"    "9"
                     "label"     "9 - Menu Grenades"
+                    "cmd"       "radio"
+                }
+            }
+        }
+
+        "nadestudio_cartes1"
+        {
+            "hotkey"    "2"
+            "timeout"   "9999999"
+
+            "Commands"
+            {
+                "mirage"
+                {
+                    "hotkey"    "1"
+                    "label"     "1 - mirage"
+                    "cmd"       "say .changelevel de_mirage"
+                }
+
+                "ancient"
+                {
+                    "hotkey"    "2"
+                    "label"     "2 - ancient"
+                    "cmd"       "say .changelevel de_ancient"
+                }
+
+                "inferno"
+                {
+                    "hotkey"    "3"
+                    "label"     "3 - inferno"
+                    "cmd"       "say .changelevel de_inferno"
+                }
+
+                "dust2"
+                {
+                    "hotkey"    "4"
+                    "label"     "4 - dust2"
+                    "cmd"       "say .changelevel de_dust2"
+                }
+
+                "nuke"
+                {
+                    "hotkey"    "5"
+                    "label"     "5 - nuke"
+                    "cmd"       "say .changelevel de_nuke"
+                }
+
+                "anubis"
+                {
+                    "hotkey"    "6"
+                    "label"     "6 - anubis"
+                    "cmd"       "say .changelevel de_anubis"
+                }
+
+                "overpass"
+                {
+                    "hotkey"    "7"
+                    "label"     "7 - overpass"
+                    "cmd"       "say .changelevel de_overpass"
+                }
+
+                "page2"
+                {
+                    "hotkey"    "8"
+                    "label"     "8 - Page suivante"
+                    "cmd"       "radio3"
+                }
+
+                "back"
+                {
+                    "hotkey"    "9"
+                    "label"     "9 - Retour"
+                    "cmd"       "radio"
+                }
+            }
+        }
+
+        "nadestudio_cartes2"
+        {
+            "hotkey"    "3"
+            "timeout"   "9999999"
+
+            "Commands"
+            {
+                "train"
+                {
+                    "hotkey"    "1"
+                    "label"     "1 - train"
+                    "cmd"       "say .changelevel de_train"
+                }
+
+                "vertigo"
+                {
+                    "hotkey"    "2"
+                    "label"     "2 - vertigo"
+                    "cmd"       "say .changelevel de_vertigo"
+                }
+
+                "cache"
+                {
+                    "hotkey"    "3"
+                    "label"     "3 - cache"
+                    "cmd"       "say .changelevel de_cache"
+                }
+
+                "page1"
+                {
+                    "hotkey"    "8"
+                    "label"     "8 - Page precedente"
+                    "cmd"       "radio2"
+                }
+
+                "back"
+                {
+                    "hotkey"    "9"
+                    "label"     "9 - Retour"
                     "cmd"       "radio"
                 }
             }

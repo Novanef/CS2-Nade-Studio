@@ -141,7 +141,7 @@ public class LineupCapturePlugin : BasePlugin
 
     private HookResult OnSayCommand(CCSPlayerController? player, CommandInfo info)
     {
-        var text = info.GetArg(1).Trim();
+        var text = ChatText.FromSayArgs(info.ArgString);
         if (player == null || !player.IsValid || player.IsBot)
             return HookResult.Continue;
 

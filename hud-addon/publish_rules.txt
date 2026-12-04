@@ -1,0 +1,7 @@
+// Règles de packaging du CS2 Workshop Manager d'Angel (github.com/Angel-foxxo/CS2-Workshop-Manager).
+// Le gameinfo.gi de CS2 (VpkDirectories) n'inclut pas resource/ui : sans cette règle,
+// le menu radio (resource/ui/radiopanel.txt) serait absent de l'addon publié, sans erreur.
+"publish_rules"
+{
+	"include"	"resource/ui/"
+}
