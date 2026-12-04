@@ -17,63 +17,63 @@
                 "slot1"
                 {
                     "hotkey"    "1"
-                    "label"     "1 - Arme principale"
+                    "label"     "Arme principale"
                     "cmd"       "slot1; radio"
                 }
 
                 "slot2"
                 {
                     "hotkey"    "2"
-                    "label"     "2 - Arme secondaire"
+                    "label"     "Arme secondaire"
                     "cmd"       "slot2; radio"
                 }
 
                 "slot3"
                 {
                     "hotkey"    "3"
-                    "label"     "3 - Couteau"
+                    "label"     "Couteau"
                     "cmd"       "slot3; radio"
                 }
 
                 "slot4"
                 {
                     "hotkey"    "4"
-                    "label"     "4 - Grenades"
+                    "label"     "Grenades"
                     "cmd"       "slot4; radio"
                 }
 
                 "rethrow"
                 {
                     "hotkey"    "5"
-                    "label"     "5 - Relancer la grenade"
+                    "label"     "Relancer la grenade"
                     "cmd"       "say .rethrow; radio"
                 }
 
                 "last"
                 {
                     "hotkey"    "6"
-                    "label"     "6 - Dernier lancer"
+                    "label"     "Dernier lancer"
                     "cmd"       "say .last; radio"
                 }
 
                 "clearnades"
                 {
                     "hotkey"    "7"
-                    "label"     "7 - Effacer les grenades"
+                    "label"     "Effacer les grenades"
                     "cmd"       "say .clearnades; radio"
                 }
 
                 "maps"
                 {
                     "hotkey"    "8"
-                    "label"     "8 - Changer de carte"
+                    "label"     "Changer de carte"
                     "cmd"       "radio2"
                 }
 
                 "next"
                 {
                     "hotkey"    "9"
-                    "label"     "9 - Menu Bots"
+                    "label"     "Menu Bots"
                     "cmd"       "radio1"
                 }
             }
@@ -89,63 +89,63 @@
                 "slot1"
                 {
                     "hotkey"    "1"
-                    "label"     "1 - Arme principale"
+                    "label"     "Arme principale"
                     "cmd"       "slot1; radio1"
                 }
 
                 "slot2"
                 {
                     "hotkey"    "2"
-                    "label"     "2 - Arme secondaire"
+                    "label"     "Arme secondaire"
                     "cmd"       "slot2; radio1"
                 }
 
                 "slot3"
                 {
                     "hotkey"    "3"
-                    "label"     "3 - Couteau"
+                    "label"     "Couteau"
                     "cmd"       "slot3; radio1"
                 }
 
                 "slot4"
                 {
                     "hotkey"    "4"
-                    "label"     "4 - Grenades"
+                    "label"     "Grenades"
                     "cmd"       "slot4; radio1"
                 }
 
                 "botplace"
                 {
                     "hotkey"    "5"
-                    "label"     "5 - Placer un bot"
+                    "label"     "Placer un bot"
                     "cmd"       "say .botplace; radio1"
                 }
 
                 "botadd"
                 {
                     "hotkey"    "6"
-                    "label"     "6 - Ajouter un bot"
+                    "label"     "Ajouter un bot"
                     "cmd"       "say .botadd; radio1"
                 }
 
                 "botkick"
                 {
                     "hotkey"    "7"
-                    "label"     "7 - Retirer le bot le plus proche"
+                    "label"     "Retirer le bot le plus proche"
                     "cmd"       "say .botkick; radio1"
                 }
 
                 "botclear"
                 {
                     "hotkey"    "8"
-                    "label"     "8 - Retirer tous les bots"
+                    "label"     "Retirer tous les bots"
                     "cmd"       "say .botclear; radio1"
                 }
 
                 "next"
                 {
                     "hotkey"    "9"
-                    "label"     "9 - Menu Grenades"
+                    "label"     "Menu Grenades"
                     "cmd"       "radio"
                 }
             }
@@ -161,63 +161,63 @@
                 "mirage"
                 {
                     "hotkey"    "1"
-                    "label"     "1 - mirage"
+                    "label"     "mirage"
                     "cmd"       "say .changelevel de_mirage"
                 }
 
                 "ancient"
                 {
                     "hotkey"    "2"
-                    "label"     "2 - ancient"
+                    "label"     "ancient"
                     "cmd"       "say .changelevel de_ancient"
                 }
 
                 "inferno"
                 {
                     "hotkey"    "3"
-                    "label"     "3 - inferno"
+                    "label"     "inferno"
                     "cmd"       "say .changelevel de_inferno"
                 }
 
                 "dust2"
                 {
                     "hotkey"    "4"
-                    "label"     "4 - dust2"
+                    "label"     "dust2"
                     "cmd"       "say .changelevel de_dust2"
                 }
 
                 "nuke"
                 {
                     "hotkey"    "5"
-                    "label"     "5 - nuke"
+                    "label"     "nuke"
                     "cmd"       "say .changelevel de_nuke"
                 }
 
                 "anubis"
                 {
                     "hotkey"    "6"
-                    "label"     "6 - anubis"
+                    "label"     "anubis"
                     "cmd"       "say .changelevel de_anubis"
                 }
 
                 "overpass"
                 {
                     "hotkey"    "7"
-                    "label"     "7 - overpass"
+                    "label"     "overpass"
                     "cmd"       "say .changelevel de_overpass"
                 }
 
                 "page2"
                 {
                     "hotkey"    "8"
-                    "label"     "8 - Page suivante"
+                    "label"     "Page suivante"
                     "cmd"       "radio3"
                 }
 
                 "back"
                 {
                     "hotkey"    "9"
-                    "label"     "9 - Retour"
+                    "label"     "Retour"
                     "cmd"       "radio"
                 }
             }
@@ -233,35 +233,35 @@
                 "train"
                 {
                     "hotkey"    "1"
-                    "label"     "1 - train"
+                    "label"     "train"
                     "cmd"       "say .changelevel de_train"
                 }
 
                 "vertigo"
                 {
                     "hotkey"    "2"
-                    "label"     "2 - vertigo"
+                    "label"     "vertigo"
                     "cmd"       "say .changelevel de_vertigo"
                 }
 
                 "cache"
                 {
                     "hotkey"    "3"
-                    "label"     "3 - cache"
+                    "label"     "cache"
                     "cmd"       "say .changelevel de_cache"
                 }
 
                 "page1"
                 {
                     "hotkey"    "8"
-                    "label"     "8 - Page precedente"
+                    "label"     "Page precedente"
                     "cmd"       "radio2"
                 }
 
                 "back"
                 {
                     "hotkey"    "9"
-                    "label"     "9 - Retour"
+                    "label"     "Retour"
                     "cmd"       "radio"
                 }
             }

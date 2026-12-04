@@ -78,8 +78,7 @@ public class LineupCapturePlugin : BasePlugin
 
     public override void Load(bool hotReload)
     {
-        _server = new HttpApiServer(port: 5050, _grenades);
-        _server.Start();
+        StartHttpApi();
 
         RegisterGrenadeEvents();
 
@@ -118,6 +117,26 @@ public class LineupCapturePlugin : BasePlugin
         AddCommandListener("say_team", OnSayCommand);
 
         RegisterHud();
+    }
+
+    // Port 5050 encore pris (ex. ancien serveur en cours d'arrêt au redémarrage) : sans
+    // ce rattrapage, l'exception de HttpListener.Start() faisait échouer tout Load() —
+    // commandes chat, HUD et bots compris, pas seulement l'API. On réessaie toutes les
+    // 5 s avec un nouvel HttpListener (celui dont Start() a échoué n'est plus utilisable).
+    private void StartHttpApi()
+    {
+        try
+        {
+            var server = new HttpApiServer(port: 5050, _grenades);
+            server.Start();
+            _server = server;
+            Console.WriteLine("[LineupCapturePlugin] API HTTP démarrée sur le port 5050");
+        }
+        catch (System.Net.HttpListenerException ex)
+        {
+            Console.WriteLine($"[LineupCapturePlugin] API HTTP indisponible ({ex.Message}) — nouvel essai dans 5 s");
+            AddTimer(5f, StartHttpApi);
+        }
     }
 
     private void RegisterHud()
