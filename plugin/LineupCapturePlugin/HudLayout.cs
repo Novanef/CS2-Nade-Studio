@@ -4,18 +4,26 @@ using CounterStrikeSharp.API.Modules.Extensions;
 
 namespace LineupCapturePlugin;
 
-// HUD en jeu (PROTOTYPE) : entité custom_hud_layout créée à la volée sur la carte, qui
-// affiche la mise en page Panorama de hud-addon/ (compilée par les Workshop Tools et
-// fournie au client par l'addon). Pièges connus (nvmxre/cs2-ui-kit, docs/GOTCHAS.md) :
+public sealed record HudState(
+    string Map,
+    string Status,
+    string Bots,
+    string LastThrow,
+    string MenuTitle,
+    IReadOnlyList<MenuEntry> MenuEntries);
+
+// HUD en jeu : entité custom_hud_layout créée à la volée sur la carte, qui affiche la
+// mise en page Panorama de hud-addon/ (compilée par les Workshop Tools, fournie au client
+// par l'addon Workshop via MultiAddonManager). Pièges connus (nvmxre/cs2-ui-kit,
+// docs/GOTCHAS.md) :
 // - `layout` = chemin du fichier SOURCE, extension .xml comprise (ni .vxml ni .vxml_c :
 //   le client n'affiche rien, sans erreur) ;
 // - créer l'entité au début d'un round, pas au chargement du plugin ;
 // - l'état par joueur envoyé avant que le client ait chargé la mise en page est perdu :
-//   le renvoyer quelques secondes après le spawn.
+//   tout renvoyer quelques secondes après le spawn (voir RefreshHud).
 public class HudLayout
 {
     public const string LayoutPath = "panorama/layout/custom_game/nadestudio_hud.xml";
-    private const string LinePanel = "ns_line1";
 
     private CCSCustomHudLayout? _entity;
 
@@ -24,11 +32,8 @@ public class HudLayout
         if (_entity is { IsValid: true })
             return;
 
-        foreach (var old in Utilities.FindAllEntitiesByDesignerName<CCSCustomHudLayout>("custom_hud_layout"))
-        {
-            if (old.IsValid && old.StrLayout == LayoutPath)
-                old.Remove();
-        }
+        foreach (var old in OurLayouts())
+            old.Remove();
 
         var entity = Utilities.CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
         if (entity is null || !entity.IsValid)
@@ -42,6 +47,28 @@ public class HudLayout
         Console.WriteLine("[LineupCapturePlugin] HUD : custom_hud_layout créé");
     }
 
+    // Entité utilisable, en reprenant celle d'une instance précédente du plugin s'il le
+    // faut : après un rechargement à chaud, _entity est vide alors que l'entité HUD créée
+    // avant reste affichée chez le client — sans ça, Show/SetVisible ne faisaient rien
+    // jusqu'au round suivant (ou `.hud`), sans erreur.
+    private CCSCustomHudLayout? Current()
+    {
+        if (_entity is { IsValid: true })
+            return _entity;
+        _entity = OurLayouts().FirstOrDefault();
+        return _entity;
+    }
+
+    // Un seul parcours des entités : FindAllEntitiesByDesignerName est très lent ici (le
+    // même appel a déjà coûté 458 ms à .clearnades, voir RemoveAllGrenadeEffects) et
+    // provoquait des pics d'image dans le traitement des commandes du joueur.
+    private static List<CCSCustomHudLayout> OurLayouts()
+        => Utilities.GetAllEntities()
+            .Where(e => e.IsValid && e.DesignerName == "custom_hud_layout")
+            .Select(e => new CCSCustomHudLayout(e.Handle))
+            .Where(e => e.StrLayout == LayoutPath)
+            .ToList();
+
     public void Respawn()
     {
         if (_entity is { IsValid: true })
@@ -50,9 +77,34 @@ public class HudLayout
         EnsureSpawned();
     }
 
-    public void SetLine(CCSPlayerController player, string text)
+    // Identifiants de panneaux et noms de variables : voir
+    // hud-addon/panorama/layout/custom_game/nadestudio_hud.xml.
+    public void Show(CCSPlayerController player, HudState state)
     {
-        if (_entity is { IsValid: true } && player.IsValid)
-            _entity.SetDialogVariableStringForPlayer(player, LinePanel, "line", text);
+        if (Current() is null || !player.IsValid)
+            return;
+
+        Set(player, "ns_map", "map", state.Map);
+        Set(player, "ns_status", "status", state.Status);
+        Set(player, "ns_bots", "bots", state.Bots);
+        Set(player, "ns_last", "last", state.LastThrow);
+        Set(player, "ns_menu_title", "title", state.MenuTitle);
+        foreach (var entry in state.MenuEntries)
+        {
+            Set(player, $"ns_label{entry.Key}", "label", entry.Label);
+            _entity.SetHasClassForPlayer(player, $"ns_row{entry.Key}", "Off", entry.Kind == MenuActionKind.None);
+        }
     }
+
+    // false : aucune entité HUD (ni créée, ni reprise).
+    public bool SetVisible(CCSPlayerController player, bool visible)
+    {
+        if (Current() is not { } entity || !player.IsValid)
+            return false;
+        entity.SetHasClassForPlayer(player, "ns_panel", "Hidden", !visible);
+        return true;
+    }
+
+    private void Set(CCSPlayerController player, string panelId, string variable, string value)
+        => _entity!.SetDialogVariableStringForPlayer(player, panelId, variable, value);
 }

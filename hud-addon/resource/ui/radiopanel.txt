@@ -1,268 +1,296 @@
-// Menus radio de Nade Studio (modele Movement Hub) : ouverts une fois avec une touche
-// radio, ils se rouvrent apres chaque entree. Groupe N = commande radio/radio1/2/3.
-// Grenades (0) et Bots (1) : 1-4 reprennent le changement d'arme, 9 bascule entre eux,
-// 8 du menu Grenades ouvre les cartes (2 pages : 2 et 3). 9 entrees max : 0 ferme le
-// menu (impose par le jeu), une 10e entree tombe sur une touche lettre.
+// Menu radio de Nade Studio (modele Movement Hub) : un seul menu generique, sur les
+// quatre touches radio (radio, radio1, radio2, radio3). Ouvert une fois, il se rouvre
+// apres chaque entree. 1-4 changent d'arme ; 5-9 envoient `say .r5`..`.r9`, dont le
+// plugin decide l'action selon la page courante (RadioMenu.cs) et que le HUD decrit
+// (libelles natifs vides, le HUD recouvre ce menu). 9 entrees max : 0 ferme le menu.
 "RadioPanel.txt"
 {
     "Groups"
     {
-        "nadestudio_grenades"
+        "nadestudio_0"
         {
             "hotkey"    "0"
             "timeout"   "9999999"
 
             "Commands"
             {
-                "slot1"
+                "k1"
                 {
                     "hotkey"    "1"
-                    "label"     "Arme principale"
+                    "label"     " "
                     "cmd"       "slot1; radio"
                 }
 
-                "slot2"
+                "k2"
                 {
                     "hotkey"    "2"
-                    "label"     "Arme secondaire"
+                    "label"     " "
                     "cmd"       "slot2; radio"
                 }
 
-                "slot3"
+                "k3"
                 {
                     "hotkey"    "3"
-                    "label"     "Couteau"
+                    "label"     " "
                     "cmd"       "slot3; radio"
                 }
 
-                "slot4"
+                "k4"
                 {
                     "hotkey"    "4"
-                    "label"     "Grenades"
+                    "label"     " "
                     "cmd"       "slot4; radio"
                 }
 
-                "rethrow"
+                "k5"
                 {
                     "hotkey"    "5"
-                    "label"     "Relancer la grenade"
-                    "cmd"       "say .rethrow; radio"
+                    "label"     " "
+                    "cmd"       "say .r5; radio"
                 }
 
-                "last"
+                "k6"
                 {
                     "hotkey"    "6"
-                    "label"     "Dernier lancer"
-                    "cmd"       "say .last; radio"
+                    "label"     " "
+                    "cmd"       "say .r6; radio"
                 }
 
-                "clearnades"
+                "k7"
                 {
                     "hotkey"    "7"
-                    "label"     "Effacer les grenades"
-                    "cmd"       "say .clearnades; radio"
+                    "label"     " "
+                    "cmd"       "say .r7; radio"
                 }
 
-                "maps"
+                "k8"
                 {
                     "hotkey"    "8"
-                    "label"     "Changer de carte"
-                    "cmd"       "radio2"
+                    "label"     " "
+                    "cmd"       "say .r8; radio"
                 }
 
-                "next"
+                "k9"
                 {
                     "hotkey"    "9"
-                    "label"     "Menu Bots"
-                    "cmd"       "radio1"
+                    "label"     " "
+                    "cmd"       "say .r9; radio"
                 }
             }
         }
 
-        "nadestudio_bots"
+        "nadestudio_1"
         {
             "hotkey"    "1"
             "timeout"   "9999999"
 
             "Commands"
             {
-                "slot1"
+                "k1"
                 {
                     "hotkey"    "1"
-                    "label"     "Arme principale"
+                    "label"     " "
                     "cmd"       "slot1; radio1"
                 }
 
-                "slot2"
+                "k2"
                 {
                     "hotkey"    "2"
-                    "label"     "Arme secondaire"
+                    "label"     " "
                     "cmd"       "slot2; radio1"
                 }
 
-                "slot3"
+                "k3"
                 {
                     "hotkey"    "3"
-                    "label"     "Couteau"
+                    "label"     " "
                     "cmd"       "slot3; radio1"
                 }
 
-                "slot4"
+                "k4"
                 {
                     "hotkey"    "4"
-                    "label"     "Grenades"
+                    "label"     " "
                     "cmd"       "slot4; radio1"
                 }
 
-                "botplace"
+                "k5"
                 {
                     "hotkey"    "5"
-                    "label"     "Placer un bot"
-                    "cmd"       "say .botplace; radio1"
+                    "label"     " "
+                    "cmd"       "say .r5; radio1"
                 }
 
-                "botadd"
+                "k6"
                 {
                     "hotkey"    "6"
-                    "label"     "Ajouter un bot"
-                    "cmd"       "say .botadd; radio1"
+                    "label"     " "
+                    "cmd"       "say .r6; radio1"
                 }
 
-                "botkick"
+                "k7"
                 {
                     "hotkey"    "7"
-                    "label"     "Retirer le bot le plus proche"
-                    "cmd"       "say .botkick; radio1"
+                    "label"     " "
+                    "cmd"       "say .r7; radio1"
                 }
 
-                "botclear"
+                "k8"
                 {
                     "hotkey"    "8"
-                    "label"     "Retirer tous les bots"
-                    "cmd"       "say .botclear; radio1"
+                    "label"     " "
+                    "cmd"       "say .r8; radio1"
                 }
 
-                "next"
+                "k9"
                 {
                     "hotkey"    "9"
-                    "label"     "Menu Grenades"
-                    "cmd"       "radio"
+                    "label"     " "
+                    "cmd"       "say .r9; radio1"
                 }
             }
         }
 
-        "nadestudio_cartes1"
+        "nadestudio_2"
         {
             "hotkey"    "2"
             "timeout"   "9999999"
 
             "Commands"
             {
-                "mirage"
+                "k1"
                 {
                     "hotkey"    "1"
-                    "label"     "mirage"
-                    "cmd"       "say .changelevel de_mirage"
+                    "label"     " "
+                    "cmd"       "slot1; radio2"
                 }
 
-                "ancient"
+                "k2"
                 {
                     "hotkey"    "2"
-                    "label"     "ancient"
-                    "cmd"       "say .changelevel de_ancient"
+                    "label"     " "
+                    "cmd"       "slot2; radio2"
                 }
 
-                "inferno"
+                "k3"
                 {
                     "hotkey"    "3"
-                    "label"     "inferno"
-                    "cmd"       "say .changelevel de_inferno"
+                    "label"     " "
+                    "cmd"       "slot3; radio2"
                 }
 
-                "dust2"
+                "k4"
                 {
                     "hotkey"    "4"
-                    "label"     "dust2"
-                    "cmd"       "say .changelevel de_dust2"
+                    "label"     " "
+                    "cmd"       "slot4; radio2"
                 }
 
-                "nuke"
+                "k5"
                 {
                     "hotkey"    "5"
-                    "label"     "nuke"
-                    "cmd"       "say .changelevel de_nuke"
+                    "label"     " "
+                    "cmd"       "say .r5; radio2"
                 }
 
-                "anubis"
+                "k6"
                 {
                     "hotkey"    "6"
-                    "label"     "anubis"
-                    "cmd"       "say .changelevel de_anubis"
+                    "label"     " "
+                    "cmd"       "say .r6; radio2"
                 }
 
-                "overpass"
+                "k7"
                 {
                     "hotkey"    "7"
-                    "label"     "overpass"
-                    "cmd"       "say .changelevel de_overpass"
+                    "label"     " "
+                    "cmd"       "say .r7; radio2"
                 }
 
-                "page2"
+                "k8"
                 {
                     "hotkey"    "8"
-                    "label"     "Page suivante"
-                    "cmd"       "radio3"
+                    "label"     " "
+                    "cmd"       "say .r8; radio2"
                 }
 
-                "back"
+                "k9"
                 {
                     "hotkey"    "9"
-                    "label"     "Retour"
-                    "cmd"       "radio"
+                    "label"     " "
+                    "cmd"       "say .r9; radio2"
                 }
             }
         }
 
-        "nadestudio_cartes2"
+        "nadestudio_3"
         {
             "hotkey"    "3"
             "timeout"   "9999999"
 
             "Commands"
             {
-                "train"
+                "k1"
                 {
                     "hotkey"    "1"
-                    "label"     "train"
-                    "cmd"       "say .changelevel de_train"
+                    "label"     " "
+                    "cmd"       "slot1; radio3"
                 }
 
-                "vertigo"
+                "k2"
                 {
                     "hotkey"    "2"
-                    "label"     "vertigo"
-                    "cmd"       "say .changelevel de_vertigo"
+                    "label"     " "
+                    "cmd"       "slot2; radio3"
                 }
 
-                "cache"
+                "k3"
                 {
                     "hotkey"    "3"
-                    "label"     "cache"
-                    "cmd"       "say .changelevel de_cache"
+                    "label"     " "
+                    "cmd"       "slot3; radio3"
                 }
 
-                "page1"
+                "k4"
+                {
+                    "hotkey"    "4"
+                    "label"     " "
+                    "cmd"       "slot4; radio3"
+                }
+
+                "k5"
+                {
+                    "hotkey"    "5"
+                    "label"     " "
+                    "cmd"       "say .r5; radio3"
+                }
+
+                "k6"
+                {
+                    "hotkey"    "6"
+                    "label"     " "
+                    "cmd"       "say .r6; radio3"
+                }
+
+                "k7"
+                {
+                    "hotkey"    "7"
+                    "label"     " "
+                    "cmd"       "say .r7; radio3"
+                }
+
+                "k8"
                 {
                     "hotkey"    "8"
-                    "label"     "Page precedente"
-                    "cmd"       "radio2"
+                    "label"     " "
+                    "cmd"       "say .r8; radio3"
                 }
 
-                "back"
+                "k9"
                 {
                     "hotkey"    "9"
-                    "label"     "Retour"
-                    "cmd"       "radio"
+                    "label"     " "
+                    "cmd"       "say .r9; radio3"
                 }
             }
         }

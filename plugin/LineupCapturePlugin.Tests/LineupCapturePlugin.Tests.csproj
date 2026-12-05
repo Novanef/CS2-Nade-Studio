@@ -21,6 +21,7 @@
     <Compile Include="..\LineupCapturePlugin\GrenadeTracker.cs" Link="GrenadeTracker.cs" />
     <Compile Include="..\LineupCapturePlugin\BotRoster.cs" Link="BotRoster.cs" />
     <Compile Include="..\LineupCapturePlugin\ChatText.cs" Link="ChatText.cs" />
+    <Compile Include="..\LineupCapturePlugin\RadioMenu.cs" Link="RadioMenu.cs" />
   </ItemGroup>
 
 </Project>

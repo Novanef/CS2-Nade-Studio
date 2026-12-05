@@ -40,8 +40,10 @@ Copy-Item -Path (Join-Path $source "*") -Destination $contentDir -Recurse -Force
 Write-Host "==> Compilation Panorama"
 New-Item -ItemType Directory -Force -Path $gameDir | Out-Null
 Get-ChildItem -Path (Join-Path $contentDir "panorama\layout") -Filter "*.xml" -Recurse | ForEach-Object {
-    # La feuille de style incluse est compilée avec la mise en page.
-    & $compiler -nop4 -i $_.FullName | Select-String -Pattern "OK:|ERROR|failed" | ForEach-Object { Write-Host "   $_" }
+    # La feuille de style incluse est compilée avec la mise en page. -f force la
+    # recompilation : sans lui, une mise en page inchangée est sautée ("1 skipped")
+    # et une feuille de style modifiée n'est pas recompilée.
+    & $compiler -nop4 -f -i $_.FullName | Select-String -Pattern "OK:|ERROR|failed" | ForEach-Object { Write-Host "   $_" }
     if ($LASTEXITCODE -ne 0) { throw "Échec de compilation : $($_.FullName)" }
 }
 

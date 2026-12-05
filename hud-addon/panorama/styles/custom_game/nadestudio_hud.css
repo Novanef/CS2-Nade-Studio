@@ -1,32 +1,130 @@
+/* HUD Nade Studio. Pas de jaune/orange/sable (illisible sur les cartes sableuses).
+   Le panneau recouvre le menu radio natif, placé par le jeu à `position: 0px 460px`
+   (hud.vcss) + 60px de marge haute + 8px de marge (hudradio.vcss), soit à partir de
+   y ≈ 528px, x ≈ 8px en référence 1080p ; il descend jusqu'à ~840px. Opaque : masquer le
+   menu natif par m_iHideHUD (bit 16) ne tient pas, il réapparaît à chaque réouverture. */
+
 .Root {
     width: 100%;
     height: 100%;
 }
 
 #ns_panel {
-    horizontal-align: left;
-    vertical-align: center;
-    margin-left: 24px;
+    /* Juste ce qu'il faut pour couvrir le menu natif (~528 à ~840px) avec le contenu. */
+    position: 8px 450px 0px;
+    width: 360px;
+    height: 410px;
     flow-children: down;
-    padding: 12px 16px;
-    background-color: #0b0f14dd;
+    padding: 12px 14px;
+    /* Opaque : à 94 % (f0), le texte du menu radio natif restait visible en dessous. */
+    background-color: #0b0f14;
     border: 1px solid #ff3cc8;
     border-radius: 6px;
-    font-size: 20px;
-    color: white;
-
-    &.Hidden {
-        opacity: 0;
-    }
+    font-size: 18px;
+    color: #ffffff;
 }
 
-.Title {
-    font-size: 24px;
+/* Masquage par joueur (HudLayout.SetVisible) : `.hud off`, et plus tard les captures. */
+#ns_panel.Hidden {
+    visibility: collapse;
+}
+
+/* Le jeu pose ces classes sur un panneau ancêtre (point_script.d.ts, CustomHudLayout) :
+   le chat s'ouvre au même endroit que le menu radio, que le panneau opaque masquait ;
+   tableau des scores, achat, etc. passent aussi devant. */
+.HUD_CHAT_VISIBLE #ns_panel,
+.HUD_SCOREBOARD_VISIBLE #ns_panel,
+.HUD_BUYMENU_VISIBLE #ns_panel,
+.HUD_TEAMMENU_VISIBLE #ns_panel,
+.HUD_TEAMINTRO_VISIBLE #ns_panel,
+.HUD_WINPANEL_VISIBLE #ns_panel,
+.HUD_ENDOFMATCH_VISIBLE #ns_panel {
+    visibility: collapse;
+}
+
+.Header {
+    width: 100%;
+    flow-children: right;
+    margin-bottom: 8px;
+}
+
+.Brand {
+    font-size: 20px;
     font-weight: bold;
+    letter-spacing: 2px;
+    color: #ff3cc8;
+}
+
+.Map {
+    horizontal-align: right;
+    font-size: 16px;
+    color: #9fd8ff;
+}
+
+.Status {
+    font-size: 17px;
+    margin-bottom: 10px;
+}
+
+.Stats {
+    width: 100%;
+    flow-children: right;
+    margin-bottom: 10px;
+}
+
+.Stat {
+    width: 50%;
+    flow-children: down;
+}
+
+.StatLabel {
+    font-size: 14px;
+    color: #b8c2cc;
+}
+
+.StatValue {
+    font-size: 18px;
+    font-weight: bold;
+    color: #9fd8ff;
+}
+
+.Separator {
+    width: 100%;
+    height: 1px;
+    background-color: #ffffff1f;
+    margin-bottom: 10px;
+}
+
+.MenuTitle {
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 1px;
     color: #ff3cc8;
     margin-bottom: 6px;
 }
 
-.Line {
-    color: #9fd8ff;
+.Row {
+    width: 100%;
+    flow-children: right;
+    margin-bottom: 5px;
+}
+
+.Key {
+    width: 26px;
+    font-weight: bold;
+    color: #ff3cc8;
+}
+
+.Action {
+    color: #ffffff;
+}
+
+.Row.Off .Key {
+    color: #5d6873;
+}
+
+.Hint {
+    margin-top: 8px;
+    font-size: 14px;
+    color: #b8c2cc;
 }

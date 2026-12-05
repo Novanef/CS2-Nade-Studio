@@ -3,11 +3,39 @@
 		<include src="file://{resources}/styles/custom_game/nadestudio_hud.css" />
 	</styles>
 
+	<!-- Variables écrites par le plugin (HudLayout.Show) : ns_map/map, ns_status/status,
+	     ns_bots/bots, ns_last/last, ns_menu_title/title, ns_labelN/label (N = 5..9) ;
+	     classe Off sur ns_rowN pour un emplacement vide. -->
 	<Panel class="Root">
 		<Panel id="ns_panel">
-			<Label class="Title" text="Nade Studio" />
-			<Label id="ns_line1" class="Line" text="{s:line}" />
-			<Label class="Line" text="[1] .botadd   [2] .botkick   [3] .botclear" />
+			<Panel class="Header">
+				<Label class="Brand" text="NADE STUDIO" />
+				<Label id="ns_map" class="Map" text="{s:map}" />
+			</Panel>
+
+			<Label id="ns_status" class="Status" text="{s:status}" />
+
+			<Panel class="Stats">
+				<Panel class="Stat">
+					<Label class="StatLabel" text="Bots placés" />
+					<Label id="ns_bots" class="StatValue" text="{s:bots}" />
+				</Panel>
+				<Panel class="Stat">
+					<Label class="StatLabel" text="Dernier lancer" />
+					<Label id="ns_last" class="StatValue" text="{s:last}" />
+				</Panel>
+			</Panel>
+
+			<Panel class="Separator" />
+
+			<Label id="ns_menu_title" class="MenuTitle" text="{s:title}" />
+			<Panel id="ns_row5" class="Row"><Label class="Key" text="5" /><Label id="ns_label5" class="Action" text="{s:label}" /></Panel>
+			<Panel id="ns_row6" class="Row"><Label class="Key" text="6" /><Label id="ns_label6" class="Action" text="{s:label}" /></Panel>
+			<Panel id="ns_row7" class="Row"><Label class="Key" text="7" /><Label id="ns_label7" class="Action" text="{s:label}" /></Panel>
+			<Panel id="ns_row8" class="Row"><Label class="Key" text="8" /><Label id="ns_label8" class="Action" text="{s:label}" /></Panel>
+			<Panel id="ns_row9" class="Row"><Label class="Key" text="9" /><Label id="ns_label9" class="Action" text="{s:label}" /></Panel>
+
+			<Label class="Hint" text="1-4 armes comme d'habitude · 0 ou Échap ferme le menu" />
 		</Panel>
 	</Panel>
 </root>

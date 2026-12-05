@@ -25,8 +25,10 @@ public class LineupCapturePlugin : BasePlugin
     // Bots déjà placés (.botplace/.botadd), que .botadd ne reprend pas — BotRoster.cs.
     private readonly BotRoster _bots = new();
 
-    // HUD en jeu (prototype) — HudLayout.cs.
+    // HUD en jeu (HudLayout.cs) et menu radio paginé (RadioMenu.cs) qu'il affiche.
     private readonly HudLayout _hud = new();
+    private readonly RadioMenu _menu = new();
+    private string _hudStatus = "Touche radio pour ouvrir le menu";
 
     // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
     // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
@@ -141,6 +143,12 @@ public class LineupCapturePlugin : BasePlugin
 
     private void RegisterHud()
     {
+        // Nouvelle carte : le menu repart de l'accueil.
+        RegisterListener<Listeners.OnMapStart>(_ =>
+        {
+            _menu.Reset();
+            _hudStatus = "Touche radio pour ouvrir le menu";
+        });
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
             _hud.EnsureSpawned();
@@ -152,10 +160,27 @@ public class LineupCapturePlugin : BasePlugin
             if (!IsHuman(player))
                 return HookResult.Continue;
             // Renvoyé après coup : le client n'a peut-être pas encore chargé la mise en page.
-            AddTimer(0.5f, () => _hud.SetLine(player!, "Prêt"));
-            AddTimer(2.5f, () => _hud.SetLine(player!, "Prêt"));
+            AddTimer(0.5f, () => RefreshHud(player!));
+            AddTimer(2.5f, () => RefreshHud(player!));
             return HookResult.Continue;
         });
+    }
+
+    // Renvoie tout l'état du HUD (carte, état, stats, page du menu) au joueur. Appelé
+    // après chaque action plutôt que de suivre ce qui a déjà été envoyé : l'état envoyé
+    // avant que le client ait chargé la mise en page est perdu (voir HudLayout).
+    private void RefreshHud(CCSPlayerController player)
+    {
+        if (!player.IsValid)
+            return;
+        var last = _grenades.LastDetonation;
+        _hud.Show(player, new HudState(
+            Map: Server.MapName,
+            Status: _hudStatus,
+            Bots: AliveBots().Count(b => _bots.PlacedAngles(b.Slot) is not null).ToString(),
+            LastThrow: last is null ? "—" : RadioMenu.GrenadeLabel(last.GrenadeType),
+            MenuTitle: _menu.Title,
+            MenuEntries: _menu.Entries));
     }
 
     private HookResult OnSayCommand(CCSPlayerController? player, CommandInfo info)
@@ -164,6 +189,47 @@ public class LineupCapturePlugin : BasePlugin
         if (player == null || !player.IsValid || player.IsBot)
             return HookResult.Continue;
 
+
+        // Touches 5-9 du menu radio (`.r5`…`.r9`) : action selon la page courante.
+        if (RadioMenu.ParseKey(text) is { } key)
+        {
+            OnRadioKey(player, key);
+            return HookResult.Handled;
+        }
+
+        var result = RunChatCommand(player, text);
+        if (result == HookResult.Handled)
+            RefreshHudSoon(player);
+        return result;
+    }
+
+    // Un bot ajouté par bot_add_* n'est placé qu'après ~0,5 s (PlaceBotOnPlayer) : le
+    // rafraîchissement immédiat ne le compterait pas encore.
+    private void RefreshHudSoon(CCSPlayerController player)
+    {
+        RefreshHud(player);
+        AddTimer(0.8f, () => RefreshHud(player));
+    }
+
+    private void OnRadioKey(CCSPlayerController player, int key)
+    {
+        var entry = _menu.Press(key);
+        switch (entry?.Kind)
+        {
+            case MenuActionKind.Chat:
+                RunChatCommand(player, entry.Value.Argument);
+                _hudStatus = $"{entry.Value.Label} ✓";
+                break;
+            case MenuActionKind.App:
+                // Le canal plugin → app arrive à l'étape 2 (capture, test, lineups).
+                _hudStatus = $"{entry.Value.Label} : bientôt";
+                break;
+        }
+        RefreshHudSoon(player);
+    }
+
+    private HookResult RunChatCommand(CCSPlayerController player, string text)
+    {
         // Corrige un mismatch map serveur / lineup depuis le chat, sans passer par
         // l'app (voir aussi le hotkey F7 côté app, qui vise le même besoin en
         // mémorisant la map du dernier mismatch détecté). Pas de correspondance
@@ -178,18 +244,21 @@ public class LineupCapturePlugin : BasePlugin
             return HookResult.Handled; // masque la commande du chat des autres joueurs
         }
 
-        // Prototype HUD : montre que la commande (tapée ou envoyée par le menu radio) est
-        // bien arrivée jusqu'au plugin.
-        if (text.StartsWith('.'))
-            _hud.SetLine(player, $"Dernière commande : {text}");
-
         switch (text.ToLowerInvariant())
         {
+            case ".hud off":
+                player.PrintToChat(ChatPrefix + (_hud.SetVisible(player, false) ? "HUD masqué" : "HUD introuvable (tape .hud)"));
+                return HookResult.Handled;
+
+            case ".hud on":
+                player.PrintToChat(ChatPrefix + (_hud.SetVisible(player, true) ? "HUD affiché" : "HUD introuvable (tape .hud)"));
+                return HookResult.Handled;
+
             case ".hud":
-                // Prototype : (re)crée l'entité HUD sans attendre un début de round (utile
-                // après un rechargement à chaud du plugin).
+                // (Re)crée l'entité HUD sans attendre un début de round (utile après un
+                // rechargement à chaud du plugin).
                 _hud.Respawn();
-                AddTimer(0.5f, () => _hud.SetLine(player, "HUD recréé"));
+                AddTimer(0.5f, () => RefreshHud(player));
                 return HookResult.Handled;
 
             case ".rethrow":
@@ -359,7 +428,10 @@ public class LineupCapturePlugin : BasePlugin
     private HookResult OnDetonation(CCSPlayerController? thrower, string grenadeType, float x, float y, float z)
     {
         if (IsHuman(thrower))
+        {
             _grenades.RecordDetonation(grenadeType, new Vec3(x, y, z));
+            RefreshHud(thrower!);
+        }
         return HookResult.Continue;
     }
 
