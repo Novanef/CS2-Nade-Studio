@@ -5,8 +5,8 @@
 
 	<!-- Variables écrites par le plugin (HudLayout.Show) : ns_map/map, ns_status/status,
 	     ns_lineup_name/lineup, ns_lineup_detail/detail, ns_bots/bots, ns_last/last,
-	     ns_menu_title/title, ns_labelN/label (N = 5..9) ; classes Ok/Error/Info sur
-	     ns_status, Hidden sur ns_lineup (aucun lineup), Off sur ns_rowN (emplacement vide),
+	     ns_menu_title/title, ns_labelN/label (N = 5..9), ns_hint/hint ; classes Ok/Error/Info sur
+	     ns_status, Hidden sur ns_lineup (aucun lineup), Off sur ns_rowN (emplacement vide), Alert sur ns_hint (menu radio fermé),
 	     G_smoke/G_flash/G_he/G_molotov/G_decoy sur ns_lineup_icon et ns_last_icon. -->
 	<Panel class="Root">
 		<Panel id="ns_panel">
@@ -48,7 +48,7 @@
 			<Panel id="ns_row8" class="Row"><Label class="Key" text="8" /><Label id="ns_label8" class="Action" text="{s:label}" /></Panel>
 			<Panel id="ns_row9" class="Row"><Label class="Key" text="9" /><Label id="ns_label9" class="Action" text="{s:label}" /></Panel>
 
-			<Label class="Hint" text="1-4 armes comme d'habitude · 0 ou Échap ferme le menu" />
+			<Label id="ns_hint" class="Hint" text="{s:hint}" />
 		</Panel>
 	</Panel>
 </root>

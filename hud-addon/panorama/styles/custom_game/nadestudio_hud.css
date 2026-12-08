@@ -1,7 +1,7 @@
 /* HUD Nade Studio. Pas de jaune/orange/sable (illisible sur les cartes sableuses).
    Le panneau recouvre le menu radio natif, placé par le jeu à `position: 0px 460px`
    (hud.vcss) + 60px de marge haute + 8px de marge (hudradio.vcss), soit à partir de
-   y ≈ 528px, x ≈ 8px en référence 1080p ; il descend jusqu'à ~840px. Opaque : masquer le
+   y ≈ 521px (mesuré en jeu), x ≈ 8px en référence 1080p, jusqu'à ~795px. Opaque : masquer le
    menu natif par m_iHideHUD (bit 16) ne tient pas, il réapparaît à chaque réouverture. */
 
 .Root {
@@ -10,10 +10,16 @@
 }
 
 #ns_panel {
-    /* Juste ce qu'il faut pour couvrir le menu natif (~528 à ~840px) avec le contenu. */
-    position: 8px 400px 0px;
+    /* Bas calé juste sous le menu radio natif (« 0. Fermer » vers y ≈ 795 en 1080p,
+       mesuré en jeu) et hauteur ajustée au contenu : pas de vide qui masquerait le chat
+       en dessous. Le contenu (≥ ~340px) fait toujours remonter le haut au-dessus du haut
+       du menu natif (y ≈ 521). */
+    horizontal-align: left;
+    vertical-align: bottom;
+    margin-left: 8px;
+    margin-bottom: 275px;
     width: 360px;
-    height: 460px;
+    height: fit-children;
     flow-children: down;
     padding: 12px 14px;
     /* Opaque : à 94 % (f0), le texte du menu radio natif restait visible en dessous. */
@@ -199,4 +205,11 @@
     margin-top: 8px;
     font-size: 14px;
     color: #b8c2cc;
+}
+
+/* Menu radio fermé (connexion, changement de carte) : le rappel remplace l'aide. */
+.Hint.Alert {
+    font-size: 16px;
+    font-weight: bold;
+    color: #ff3cc8;
 }

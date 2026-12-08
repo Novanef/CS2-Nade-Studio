@@ -30,7 +30,7 @@ public class RadioMenu
 
     private enum Page { Lineups, Menu, Practice, Bots, Maps }
 
-    private Page _page = Page.Lineups;
+    private Page _page = Page.Menu;
     private int _mapPage; // 0-based
 
     public string Title => _page switch
@@ -50,15 +50,16 @@ public class RadioMenu
             App(6, "Tester le lineup", "test"),
             App(7, "Lineup précédent", "previous"),
             App(8, "Lineup suivant", "next"),
-            Go(9, "Menu…", "menu"),
+            Go(9, "← Menu", "menu"),
         },
+        // Menu central (accueil) : accès à chaque page ; chaque page y revient par 9.
         Page.Menu => new[]
         {
-            Go(5, "Practice", "practice"),
-            Go(6, "Bots", "bots"),
-            Go(7, "Cartes", "maps"),
-            Empty(8),
-            Go(9, "← Lineups", "lineups"),
+            Go(5, "Lineups", "lineups"),
+            Go(6, "Practice", "practice"),
+            Go(7, "Bots", "bots"),
+            Go(8, "Cartes", "maps"),
+            Empty(9),
         },
         Page.Practice => new[]
         {
@@ -66,7 +67,7 @@ public class RadioMenu
             Chat(6, "Dernier lancer", ".last"),
             Chat(7, "Effacer les grenades", ".clearnades"),
             App(8, "Carte du lineup", "fixmap"),
-            Go(9, "← Lineups", "lineups"),
+            Go(9, "← Menu", "menu"),
         },
         Page.Bots => new[]
         {
@@ -74,7 +75,7 @@ public class RadioMenu
             Chat(6, "Ajouter un bot", ".botadd"),
             Chat(7, "Retirer le plus proche", ".botkick"),
             Chat(8, "Retirer tous les bots", ".botclear"),
-            Go(9, "← Lineups", "lineups"),
+            Go(9, "← Menu", "menu"),
         },
         _ => MapEntries(),
     };
@@ -85,6 +86,8 @@ public class RadioMenu
     {
         if (key < FirstKey || key > LastKey)
             return null;
+
+        IsOpen = true;
 
         var entry = Entries[key - FirstKey];
         switch (entry.Kind)
@@ -98,10 +101,18 @@ public class RadioMenu
         return entry;
     }
 
+    // Le serveur ne voit pas le menu radio du client : on le sait fermé à la connexion et
+    // après un changement de carte (MarkClosed/Reset), ouvert dès qu'une touche 5-9 arrive.
+    // Une fermeture par Échap ou 0 reste invisible.
+    public bool IsOpen { get; private set; }
+
+    public void MarkClosed() => IsOpen = false;
+
     public void Reset()
     {
-        _page = Page.Lineups;
+        _page = Page.Menu;
         _mapPage = 0;
+        IsOpen = false;
     }
 
     // `.r5`…`.r9` (texte chat envoyé par une entrée du menu radio) → touche, sinon null.
@@ -137,7 +148,7 @@ public class RadioMenu
                 : Empty(FirstKey + i);
         }
         entries[3] = Go(8, "Cartes suivantes", "maps-next");
-        entries[4] = Go(9, "← Lineups", "lineups");
+        entries[4] = Go(9, "← Menu", "menu");
         return entries;
     }
 

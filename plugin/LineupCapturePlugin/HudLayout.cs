@@ -15,7 +15,8 @@ public sealed record HudState(
     string LastThrow,
     string LastThrowGrenade,
     string MenuTitle,
-    IReadOnlyList<MenuEntry> MenuEntries);
+    IReadOnlyList<MenuEntry> MenuEntries,
+    bool MenuOpen);
 
 // HUD en jeu : entité custom_hud_layout créée à la volée sur la carte, qui affiche la
 // mise en page Panorama de hud-addon/ (compilée par les Workshop Tools, fournie au client
@@ -104,6 +105,10 @@ public class HudLayout
         Set(player, "ns_bots", "bots", state.Bots);
         Set(player, "ns_last", "last", state.LastThrow);
         Set(player, "ns_menu_title", "title", state.MenuTitle);
+        Set(player, "ns_hint", "hint", state.MenuOpen
+            ? "1-4 armes comme d'habitude · 0 ou Échap ferme le menu"
+            : "Appuie sur ta touche radio pour ouvrir le menu");
+        _entity!.SetHasClassForPlayer(player, "ns_hint", "Alert", !state.MenuOpen);
         foreach (var entry in state.MenuEntries)
         {
             Set(player, $"ns_label{entry.Key}", "label", entry.Label);

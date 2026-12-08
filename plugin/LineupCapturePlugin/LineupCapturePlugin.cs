@@ -28,7 +28,7 @@ public class LineupCapturePlugin : BasePlugin
     // HUD en jeu (HudLayout.cs) et menu radio paginé (RadioMenu.cs) qu'il affiche.
     private readonly HudLayout _hud = new();
     private readonly RadioMenu _menu = new();
-    private string _hudStatus = "Touche radio pour ouvrir le menu";
+    private string _hudStatus = "";
     private string _hudStatusClass = "";
 
     // Canal avec l'app (HttpApiServer) : actions du menu qu'elle exécute (capture, test,
@@ -105,7 +105,11 @@ public class LineupCapturePlugin : BasePlugin
         {
             var player = @event.Userid;
             if (player != null && !player.IsBot)
+            {
                 Server.ExecuteCommand("exec gamemode_competitive_server.cfg");
+                // Menu radio forcément fermé à la connexion : le HUD invite à l'ouvrir.
+                _menu.MarkClosed();
+            }
             return HookResult.Continue;
         });
 
@@ -155,7 +159,7 @@ public class LineupCapturePlugin : BasePlugin
         RegisterListener<Listeners.OnMapStart>(_ =>
         {
             _menu.Reset();
-            _hudStatus = "Touche radio pour ouvrir le menu";
+            _hudStatus = "";
         });
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
@@ -194,7 +198,8 @@ public class LineupCapturePlugin : BasePlugin
             LastThrow: last is null ? "—" : "",
             LastThrowGrenade: last?.GrenadeType ?? "",
             MenuTitle: _menu.Title,
-            MenuEntries: _menu.Entries));
+            MenuEntries: _menu.Entries,
+            MenuOpen: _menu.IsOpen));
     }
 
     private HookResult OnSayCommand(CCSPlayerController? player, CommandInfo info)
