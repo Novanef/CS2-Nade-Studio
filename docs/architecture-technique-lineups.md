@@ -24,30 +24,23 @@ L'application ne contrôle jamais le personnage (ça reste au clavier/souris sur
 - **Rôle** : consultation, édition détaillée, gestion de la bibliothèque de lineups
 - **Pourquoi ce choix** : réutilise vos compétences Python/Django côté logique métier, et le HTML/CSS/JS déjà produit pour l'interface, sans introduire un framework UI supplémentaire (Qt, WinUI) à apprendre.
 
-### 2. Panneau overlay (pendant la création en jeu)
+### 2. HUD et menu radio en jeu (pendant la création)
 
-- **Techno** : `pywebview`, fenêtre séparée de la fenêtre principale
-- **Paramètres** : `frameless=True`, `on_top=True`, positionnée dans un coin de l'écran
-- **Pas de transparence** : l'option `transparent` de `pywebview` n'est pas fiable sous Windows d'après sa documentation — le panneau reste un petit encart opaque plutôt qu'un overlay qui se fond dans le jeu
-- **Contenu minimal** : statut de la dernière action (capturé / téléporté), rappel des raccourcis clavier
-- **Ne se clique pas pendant le jeu** : c'est un affichage passif, l'action se déclenche au clavier (voir ci-dessous)
+- **Techno** : entité `custom_hud_layout` créée par le plugin (Panorama, sources dans `hud-addon/`) et menu radio remplacé par l'addon Workshop « nadestudio », livré au client par MultiAddonManager
+- **Rôle** : remplace l'ancien panneau overlay de l'app et ses raccourcis clavier globaux (`keyboard`), retirés — ils entraient en conflit avec le pavé numérique
+- **Menu radio paginé** : touches 1-4 = armes, 5-9 = actions de la page en cours (Lineups : capturer, tester, lineup précédent/suivant ; Practice, Bots, Cartes). Les actions de l'app sont mises en file par le plugin et lues par l'app (`GET /menu/actions`)
+- **HUD** : carte, état de l'app (`POST /hud/status` : capturé, téléporté, erreur…), lineup en cours, bots placés, dernier lancer, libellés 5-9 de la page ; masqué pendant une capture d'écran
+- **Ne se clique pas** : le focus reste sur CS2, tout passe par les touches du menu radio
 
-### 3. Raccourcis clavier globaux
+### 3. (retiré) Raccourcis clavier globaux
 
-- **Techno** : bibliothèque `keyboard`
-- **Rôle** : déclencher capture/test sans voler le focus de la fenêtre CS2
-- **Exemple** :
-  ```python
-  import keyboard
-  keyboard.add_hotkey('f9', declencher_capture)
-  keyboard.add_hotkey('f10', declencher_test)
-  ```
+Remplacés par le menu radio en jeu (voir 2). La bibliothèque `keyboard` n'est plus une dépendance.
 
 ### 4. Capture d'écran
 
 - **Techno** : bibliothèque `mss`
 - **Rôle** : capturer l'écran ou la fenêtre CS2 au moment de la capture, indépendamment du jeu (voir note architecture plus bas — le serveur n'a jamais accès au rendu)
-- **Prérequis** : CS2 en fenêtré sans bordure (nécessaire aussi pour l'alt-tab instantané et la cohabitation avec l'overlay)
+- **Prérequis** : CS2 en fenêtré sans bordure (nécessaire aussi pour l'alt-tab instantané)
 
 ### 5. Plugin serveur CS2
 
@@ -64,6 +57,8 @@ L'application ne contrôle jamais le personnage (ça reste au clavier/souris sur
   - `GET /position` — renvoie la position et l'angle de vue actuels du joueur
   - `POST /teleport` — déplace le joueur vers une position et un angle donnés
   - `GET /grenades/last-detonation` — dernière détonation de grenade du joueur (type, position, numéro de séquence croissant), sondée par l'app pour enregistrer le point d'impact d'un lineup
+  - `GET /menu/actions?after=N` — actions du menu radio destinées à l'app, sondées toutes les 150 ms
+  - `POST /hud/status` — état de l'app affiché par le HUD en jeu
 
 ## Ce que l'application ne fait pas
 
@@ -77,12 +72,12 @@ L'application ne contrôle jamais le personnage (ça reste au clavier/souris sur
 **Côté application (Python)**
 - `pywebview`
 - `mss`
-- `keyboard`
 - `requests` (ou `http.client`) pour dialoguer avec le plugin
 
 **Côté serveur CS2**
 - Metamod:Source
 - CounterStrikeSharp (.NET)
+- MultiAddonManager (livre l'addon du HUD et du menu radio au client)
 
 ## Points à valider en développement
 
@@ -91,4 +86,4 @@ L'application ne contrôle jamais le personnage (ça reste au clavier/souris sur
 
 ## Points résolus
 
-- **Positionnement de fenêtre `pywebview`** : les kwargs `x`/`y` de `webview.create_window(...)` suffisent (voir `app/main.py`). Pas besoin d'une méthode dédiée ni d'un fallback Windows spécifique pour ce cas d'usage.
+- **Positionnement de fenêtre `pywebview`** : les kwargs `x`/`y` de `webview.create_window(...)` suffisaient pour l'ancien panneau overlay (retiré depuis, remplacé par le HUD en jeu).

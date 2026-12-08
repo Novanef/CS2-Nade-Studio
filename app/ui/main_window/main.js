@@ -181,7 +181,7 @@ async function setRadarImageSrc(imgEl, radarImageRef) {
 
 // --- Badge de map serveur (purement informatif, voir computeServerMapBadge dans
 // logic.js) — poussé depuis Python à chaque changement de map détecté par le thread
-// de polling existant (_poll_overlay_visibility, voir main.py), plus un appel direct
+// de polling existant (_poll_server_map, voir main.py), plus un appel direct
 // au chargement pour peindre le badge avant le premier tick de ce polling. ---
 
 function refreshServerMapBadge() {
@@ -307,8 +307,8 @@ async function initInner() {
     toggleInstantPanel();
     armCapture();
   });
-  // Le brouillon de capture doit toujours refléter le formulaire courant — F9 peut
-  // être pressé en jeu à tout moment, sans repasser par l'app pour "valider" les
+  // Le brouillon de capture doit toujours refléter le formulaire courant — la capture
+  // peut être lancée en jeu à tout moment (menu radio), sans repasser par l'app pour "valider" les
   // champs d'abord (voir armCapture).
   for (const id of ["form-grenadeType", "form-spotName", "form-notes", "form-movement", "form-clickType"]) {
     document.getElementById(id).addEventListener("input", armCapture);
@@ -604,11 +604,11 @@ function renderStandardDetail(selected, generation) {
 let instantGroupEntries = []; // [{ spawn, lineup|null }], un par spawn de la carte/side
 let instantGroupSelectedSpawnId = null;
 
-// --- Synchronisation du lineup "actif" vers Python (touche F6, voir main.py) ---
+// --- Synchronisation du lineup "actif" vers Python (« Tester le lineup » du menu radio, voir main.py) ---
 //
-// F6 est un hotkey global déclenché pendant que CS2 a le focus (voir CLAUDE.md :
-// clavier, pas clic) — Python ne peut donc pas lire state.selectedLineupId
-// directement, il faut lui pousser la sélection courante à chaque changement.
+// « Tester le lineup » est déclenché depuis le menu radio en jeu, CS2 gardant le focus —
+// Python ne peut donc pas lire state.selectedLineupId au bon moment, il faut lui
+// pousser la sélection courante à chaque changement.
 
 let lastSyncedLineupId; // undefined au départ, force la première synchronisation
 
@@ -621,8 +621,8 @@ function currentActiveLineupId() {
 }
 
 function syncActiveLineup() {
-  // set_active_lineup n'existe que sur l'Api complète (utilisé par F6, un hotkey
-  // global absent du build consultation-only, voir main_consultation.py).
+  // set_active_lineup n'existe que sur l'Api complète (menu radio en jeu absent du
+  // build consultation-only, voir main_consultation.py).
   if (state.mode !== "full") return;
   const id = currentActiveLineupId();
   if (id === lastSyncedLineupId) return;
@@ -630,7 +630,7 @@ function syncActiveLineup() {
   api().set_active_lineup(id);
 }
 
-// --- Navigation PgPréc/PgSuiv depuis le jeu (on_navigate_hotkey, main.py) ---
+// --- Lineup précédent/suivant depuis le menu radio en jeu (menu_navigate, main.py) ---
 //
 // Appelée par Python via evaluate_js (donc synchrone : pas de Promise, pywebview ne
 // renverrait pas sa valeur résolue sans callback). Avance la sélection d'un pas dans
@@ -664,7 +664,7 @@ function selectAdjacentLineup(delta) {
 }
 window.selectAdjacentLineup = selectAdjacentLineup;
 
-// Un impact vient d'être ajouté à un lineup de la bibliothèque (test F6 / navigation,
+// Un impact vient d'être ajouté à un lineup de la bibliothèque (test / navigation depuis le menu radio,
 // voir _poll_impact_once dans main.py) — recharge pour l'afficher sur le radar.
 window.onLibraryChanged = () => refreshLineups();
 
@@ -852,8 +852,8 @@ async function openEditLineupView(lineup) {
   captureHasWaypoint = !!wp;
   updateSaveButtonState();
   document.getElementById("captureStatusLine").textContent = wp
-    ? "Point existant conservé — vise puis F9 en jeu pour le recapturer si besoin."
-    : "Aucun point capturé — vise puis F9 en jeu pour capturer.";
+    ? "Point existant conservé — vise puis 5 (menu radio) en jeu pour le recapturer si besoin."
+    : "Aucun point capturé — vise puis 5 (menu radio) en jeu pour capturer.";
   await updateCaptureScreenshot(wp ? wp.screenshotRef : null);
 
   toggleInstantPanel();
@@ -1392,7 +1392,7 @@ async function teleportToSelectedSpawn() {
   const result = await api().teleport_to_spawn(instantSelectedSpawnId);
   document.getElementById("instantPickerStatusLine").textContent =
     result.status === "ok"
-      ? "Téléporté — vise puis F9 pour capturer."
+      ? "Téléporté — vise puis 5 (menu radio) pour capturer."
       : result.message || "Erreur de téléportation.";
 
   if (result.status === "error" && result.expectedMapId) {
@@ -1421,7 +1421,7 @@ async function closeCreateView() {
   await refreshLineups();
 }
 
-// Le bouton "Sauvegarder" ne doit s'activer que si un waypoint a été capturé (F9)
+// Le bouton "Sauvegarder" ne doit s'activer que si un waypoint a été capturé
 // ET qu'un nom de spot est renseigné (requis par save_capture — voir main.py) —
 // sans quoi le lineup se sauvegarde avec spotName vide, ce qui casse le regroupement
 // par spot (bibliothèque standard) et le marquage "spawn capturé" (instant smoke).
@@ -1432,7 +1432,7 @@ function updateSaveButtonState() {
   document.getElementById("btnSaveCapture").disabled = !spotName || !captureHasWaypoint;
 }
 
-// Arme la capture (F9) avec les valeurs actuelles du formulaire — pas de bouton
+// Arme la capture (menu radio en jeu) avec les valeurs actuelles du formulaire — pas de bouton
 // "Démarrer" : aucune info supplémentaire n'est nécessaire pour armer, donc c'est
 // fait automatiquement à l'ouverture de la vue et à chaque changement de champ
 // pertinent (voir les écouteurs "change"/"input" dans initInner).
@@ -1477,8 +1477,8 @@ async function armCapture() {
     captureHasWaypoint = !!draft.waypoint;
     updateSaveButtonState();
     document.getElementById("captureStatusLine").textContent = draft.waypoint
-      ? "Point conservé — vise puis F9 en jeu pour le recapturer si besoin."
-      : "Carte/camp/spawn changé : le point existant n'est plus valide — vise puis F9 pour capturer.";
+      ? "Point conservé — vise puis 5 (menu radio) en jeu pour le recapturer si besoin."
+      : "Carte/camp/spawn changé : le point existant n'est plus valide — vise puis 5 (menu radio) pour capturer.";
     await updateCaptureScreenshot(draft.waypoint ? draft.waypoint.screenshotRef : null);
     return;
   }
@@ -1492,12 +1492,12 @@ async function armCapture() {
   captureHasWaypoint = !!draft.waypoint;
   updateSaveButtonState();
   document.getElementById("captureStatusLine").textContent = draft.waypoint
-    ? `Point conservé — vise puis F9 en jeu pour le recapturer si besoin.`
-    : "Prêt — vise puis appuie sur F9 en jeu pour capturer.";
+    ? `Point conservé — vise puis 5 (menu radio) en jeu pour le recapturer si besoin.`
+    : "Prêt — vise puis appuie sur 5 (menu radio) en jeu pour capturer.";
   await updateCaptureScreenshot(draft.waypoint ? draft.waypoint.screenshotRef : null);
 }
 
-// Appelée par Python (evaluate_js) après un appui sur F9 en jeu
+// Appelée par Python (evaluate_js) après une capture lancée depuis le menu radio en jeu
 async function onCaptureUpdated() {
   const draft = await api().get_capture_draft();
   if (!draft) return;
@@ -1508,7 +1508,7 @@ async function onCaptureUpdated() {
       ? " Impact enregistré ✓"
       : " Lance la grenade pour enregistrer son impact.";
     document.getElementById("captureStatusLine").textContent = spotName
-      ? `Capturé : x=${draft.waypoint.position.x.toFixed(1)} y=${draft.waypoint.position.y.toFixed(1)} z=${draft.waypoint.position.z.toFixed(1)} — F6 pour tester.${impact}`
+      ? `Capturé : x=${draft.waypoint.position.x.toFixed(1)} y=${draft.waypoint.position.y.toFixed(1)} z=${draft.waypoint.position.z.toFixed(1)} — 6 (menu radio) pour tester.${impact}`
       : `Capturé, mais le nom du spot est requis avant de sauvegarder.`;
     updateSaveButtonState();
     await updateCaptureScreenshot(draft.waypoint.screenshotRef);

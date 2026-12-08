@@ -1,8 +1,8 @@
 """Session de capture d'un lineup simple (un seul waypoint "throw") via le plugin.
 
-Déclenchement prévu au clavier (F9/F10) pendant que le focus reste sur CS2 — voir
-CLAUDE.md. Cette classe ne branche pas elle-même les hotkeys, elle expose juste
-les actions que main.py relie à `keyboard.add_hotkey`.
+Déclenchement depuis le menu radio en jeu (touches 5/6, page Lineups) pendant que le
+focus reste sur CS2 — voir CLAUDE.md. Cette classe expose juste les actions que
+main.py relie aux actions du menu (core/hud.py, MenuActionPoller).
 """
 
 from __future__ import annotations
@@ -237,7 +237,7 @@ class CaptureSession:
         séparé) — il faut donc, comme update_fields en édition, conserver le
         waypoint déjà capturé plutôt que le jeter à chaque frappe, sauf si la
         carte/le camp/le spawn change (la position capturée n'a alors plus de
-        sens). Sans ça, taper le nom du spot après un F9 invalidait la capture
+        sens). Sans ça, taper le nom du spot après une capture invalidait la capture
         et grisait indéfiniment le bouton sauvegarder tant qu'on ne recapturait
         pas en dernier."""
         previous = self.draft
@@ -278,7 +278,7 @@ class CaptureSession:
         """Réutilise le formulaire de création en mode édition : pré-remplit le
         draft avec les données du lineup existant, waypoint compris, pour que la
         position/le screenshot capturés restent valides si l'utilisateur ne
-        recapture pas via F9 (voir CLAUDE.md et le plan de la fonctionnalité)."""
+        recapture pas (voir CLAUDE.md et le plan de la fonctionnalité)."""
         wp = lineup.throw_waypoint
         self.draft = CaptureDraft(
             mapId=lineup.mapId,
@@ -346,7 +346,7 @@ class CaptureSession:
         self.draft = None
 
     def capture_now(self) -> dict:
-        """Appelée depuis le handler du hotkey F9. Renvoie un statut pour l'UI."""
+        """Action « Capturer » du menu radio en jeu. Renvoie un statut pour l'UI."""
         if self.draft is None:
             return {"status": "no_draft"}
 
@@ -372,7 +372,7 @@ class CaptureSession:
         return {"status": "captured", "waypoint": self.draft.waypoint.to_dict()}
 
     def test_now(self) -> dict:
-        """Appelée depuis le handler du hotkey F10 : téléporte vers le waypoint capturé."""
+        """Action « Tester le lineup » du menu radio : téléporte vers le waypoint capturé."""
         if self.draft is None or self.draft.waypoint is None:
             return {"status": "no_waypoint"}
 

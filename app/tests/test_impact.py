@@ -1,6 +1,6 @@
 """Tests unitaires d'ImpactTracker (core/impact.py) — décide si la dernière
 détonation remontée par le plugin doit devenir le point d'impact du draft en cours
-(après F9) ou d'un lineup de la bibliothèque sans impact (après F6)."""
+(après la capture) ou d'un lineup de la bibliothèque sans impact (après un test)."""
 
 from core.impact import ImpactTracker
 from core.models import Position
@@ -105,8 +105,8 @@ def test_lineup_with_existing_landing_is_never_armed():
 
 
 def test_arming_for_lineup_does_not_override_draft_in_progress():
-    # Pendant une création (draft armé), un F6 vers la bibliothèque ne doit pas voler
-    # l'impact du draft — F6 sur le draft teste justement ce draft.
+    # Pendant une création (draft armé), un test vers la bibliothèque ne doit pas voler
+    # l'impact du draft — un test sur le draft teste justement ce draft.
     tracker = ImpactTracker()
     tracker.arm_for_draft("smoke", baseline_sequence=0)
 

@@ -90,7 +90,7 @@ def seed(lineups_file, lineups):
 
 
 def fake_capture():
-    """Équivalent d'un F9 réussi, sans screenshot ni plugin."""
+    """Équivalent d'une capture réussie, sans screenshot ni plugin."""
     main.capture_session.draft.waypoint = Waypoint(
         order=1,
         type="throw",

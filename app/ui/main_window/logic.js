@@ -123,7 +123,7 @@
   }
 
   // Navigation PgPréc/PgSuiv depuis le jeu (voir selectAdjacentLineup dans main.js et
-  // on_navigate_hotkey dans main.py) : liste à plat dans l'ordre des puces — chaque
+  // menu_navigate dans main.py) : liste à plat dans l'ordre des puces — chaque
   // lineup standard est un pas, et chaque spawn CAPTURÉ d'un spot instant en est un
   // aussi (trié selon l'index du spawn, comme dans la vue groupée ; un lineup dont le
   // spawn est inconnu n'apparaît pas non plus dans cette vue, donc il est exclu).

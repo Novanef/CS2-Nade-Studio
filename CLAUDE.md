@@ -5,7 +5,8 @@ Application compagnon Windows pour consulter et créer des lineups de grenades C
 ## Structure du repo (monorepo)
 
 ```text
-app/         Application Python + pywebview (fenêtre principale + overlay de création)
+app/         Application Python + pywebview (fenêtre principale)
+hud-addon/   Addon Workshop « nadestudio » : HUD en jeu + menu radio (sources Panorama)
 plugin/      Plugin CounterStrikeSharp en C# (serveur CS2 dédié local)
 server-cfg/  Config practice du serveur (source de vérité, copiée par scripts/setup-server.ps1)
 scripts/     setup-server.ps1 (installation/mise à jour du serveur), build
@@ -26,9 +27,9 @@ Toujours consulter le document pertinent avant de modifier une zone qu'il couvre
 - **Windows uniquement.** Ne pas ajouter de code ou de dépendance spécifique à Linux/macOS.
 - **Thread safety côté plugin** : toute lecture ou modification d'entité déclenchée depuis le serveur HTTP embarqué passe par `Server.NextFrame(...)` (sûr depuis n'importe quel thread). Jamais d'accès direct aux entités depuis le thread HTTP.
 - **`.ConfigureAwait(false)` sur tous les `await` de `HttpApiServer.cs`** : la boucle HTTP est lancée depuis `Load()` (thread principal du jeu) ; sans ça, une continuation tente de revenir sur le thread principal et bloque tout le serveur.
-- **Pas de fenêtre transparente.** L'overlay de création est un petit panneau opaque dans un coin (`frameless=True`, `on_top=True`), positionné via les kwargs `x`/`y` de `webview.create_window`.
+- **Pas de fenêtre de l'app par-dessus le jeu.** L'état de la création en jeu s'affiche dans le **HUD en jeu** (fourni par le plugin et l'addon `hud-addon/`), plus dans une fenêtre de l'app (ancien overlay retiré).
 - **Capture d'écran via `mss`**, jamais via le jeu ou le plugin (le serveur n'a aucun accès au rendu du client).
-- **Déclenchement au clavier, pas au clic**, pendant la création en jeu : raccourcis globaux (`keyboard.add_hotkey`), le focus restant sur CS2.
+- **Déclenchement par le menu radio en jeu, pas au clic ni par raccourci global**, pendant la création : capture, test, lineup précédent/suivant et carte du lineup sont des actions du menu radio (page Lineups/Practice), exécutées par l'app via `GET /menu/actions` ; le focus reste sur CS2. Plus de `keyboard.add_hotkey` (raccourcis F9/F6/F7/PgPréc/PgSuiv retirés : ils entraient en conflit avec le pavé numérique).
 - **Un seul joueur humain supposé** sur le serveur local.
 - **Aucune fonctionnalité basée sur la lecture ou la téléportation de position en dehors du serveur local.** Ne jamais proposer ou implémenter une fonctionnalité qui présupposerait l'accès à la position d'un joueur pendant une vraie partie.
 
@@ -38,7 +39,7 @@ HTTP local, port 5050 par défaut (configurable si conflit) :
 
 - `GET /position` → position et angle de vue actuels du joueur
 - `POST /teleport` → déplace le joueur vers une position et un angle donnés
-- `GET /status` → carte chargée par le serveur (vérifiée avant une téléportation, et par F7)
+- `GET /status` → carte chargée par le serveur (vérifiée avant une téléportation, et par « Carte du lineup »)
 - `GET /grenades/last-detonation` → dernière détonation de grenade du joueur (point d'impact des lineups, voir `app/core/impact.py`)
 - `/capture/prepare`, `/capture/restore` → masquage HUD/grenades/trajectoires (et du HUD Nade Studio) pendant un screenshot
 - `GET /menu/actions?after=N` → actions du menu radio en jeu destinées à l'app (capture, test, lineups, carte du lineup), sondées toutes les 150 ms (`core/hud.py`, `MenuActionPoller`)

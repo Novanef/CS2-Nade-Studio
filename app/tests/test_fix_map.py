@@ -1,4 +1,4 @@
-"""Tests d'intégration de F7 (main.on_fix_map_hotkey) : stockage réel dans tmp_path ;
+"""Tests d'intégration de « Carte du lineup » (main.menu_fix_map) : stockage réel dans tmp_path ;
 seul le plugin est remplacé (change_map/get_map_name enregistrent l'appel au lieu de
 changer la carte du serveur)."""
 
@@ -55,7 +55,7 @@ def server(tmp_path, monkeypatch):
 def test_f7_without_pending_mismatch_loads_map_of_selected_lineup(server):
     main._active_lineup_id = "a"
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert server.changed_to == ["dust2"]
 
@@ -64,7 +64,7 @@ def test_f7_pending_mismatch_takes_priority(server):
     main._active_lineup_id = "a"
     main._pending_map_fix = "inferno"
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert server.changed_to == ["inferno"]
     assert main._pending_map_fix is None
@@ -74,12 +74,12 @@ def test_f7_does_nothing_when_server_already_on_that_map(server):
     server.map_name = "de_dust2"
     main._active_lineup_id = "a"
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert server.changed_to == []
 
 
 def test_f7_without_any_target_does_nothing(server):
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert server.changed_to == []

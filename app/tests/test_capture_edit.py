@@ -85,7 +85,7 @@ def test_start_creates_draft_without_editing_id():
 
 def test_start_keeps_waypoint_when_field_changed_after_capture():
     """Régression : en création, taper le nom du spot (ou tout autre champ non
-    structurel) après une capture F9 ne doit pas invalider le waypoint, sinon le
+    structurel) après une capture ne doit pas invalider le waypoint, sinon le
     bouton sauvegarder reste grisé tant que la capture n'est pas refaite en dernier."""
     session = CaptureSession()
     session.start(mapId="mirage", side="T", grenadeType="smoke", spotName="")
@@ -311,7 +311,7 @@ def test_new_lineup_dict_carries_landing_position():
 
 def test_start_keeps_landing_position_when_field_changed_after_capture():
     # Le formulaire de création rappelle start() à chaque frappe (voir CaptureSession.start) :
-    # l'impact enregistré après F9 ne doit pas être perdu en tapant le nom du spot.
+    # l'impact enregistré après la capture ne doit pas être perdu en tapant le nom du spot.
     session = CaptureSession()
     session.start(mapId="mirage", side="T", grenadeType="smoke", spotName="")
     session.draft.waypoint = make_waypoint()

@@ -3,10 +3,10 @@
 Le plugin expose la dernière détonation de grenade du joueur humain avec un numéro
 de séquence croissant (GET /grenades/last-detonation). main.py sonde cette route et
 passe chaque résultat à ImpactTracker.on_detonation(), qui décide s'il devient :
-- le point d'impact du draft de création en cours (armé après une capture F9 — reste
+- le point d'impact du draft de création en cours (armé après une capture — reste
   armé jusqu'à la sauvegarde/l'annulation, le dernier lancer l'emporte) ;
 - le point d'impact d'un lineup de la bibliothèque qui n'en a pas encore (armé après
-  un test F6 — désarmé dès le premier impact enregistré, jamais d'écrasement).
+  un test — désarmé dès le premier impact enregistré, jamais d'écrasement).
 """
 
 from __future__ import annotations
@@ -48,13 +48,13 @@ class ImpactTracker:
         self._baseline = baseline_sequence
 
     def update_draft_grenade_type(self, grenade_type: str) -> None:
-        """Le type de grenade du formulaire peut changer après le F9."""
+        """Le type de grenade du formulaire peut changer après la capture."""
         if self._mode == "draft":
             self._grenade_type = grenade_type
 
     def arm_for_lineup(self, lineup_id: str, grenade_type: str, has_landing: bool, baseline_sequence: int) -> bool:
         """Renvoie False (sans rien armer) si le lineup a déjà un impact, ou si une
-        création est en cours — son impact ne doit pas être détourné par un F6."""
+        création est en cours — son impact ne doit pas être détourné par un test."""
         if has_landing or self._mode == "draft":
             return False
         self._mode = "lineup"

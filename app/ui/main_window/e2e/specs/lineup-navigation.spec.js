@@ -1,6 +1,6 @@
 // @ts-check
-// Navigation PgPréc/PgSuiv depuis le jeu : main.py appelle window.selectAdjacentLineup
-// via evaluate_js puis téléporte vers le lineup renvoyé (voir on_navigate_hotkey).
+// Lineup précédent/suivant depuis le menu radio en jeu : main.py appelle window.selectAdjacentLineup
+// via evaluate_js puis téléporte vers le lineup renvoyé (voir menu_navigate).
 // Ici, on vérifie le côté fenêtre principale : sélection affichée + valeur renvoyée.
 // Ordre des pas pour la fixture (carte mirage, tous camps) : les 7 lineups standards
 // dans l'ordre des puces, puis Instant window/spawn-1, puis Instant window/spawn-2.
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#detailSpotName")).toHaveText("Window smoke");
 });
 
-test("PgSuiv sélectionne le lineup suivant et le renvoie à Python", async ({ page }) => {
+test("Lineup suivant sélectionne le lineup suivant et le renvoie à Python", async ({ page }) => {
   await page.evaluate(() => {
     window.__activeLineupCalls = [];
     window.pywebview.api.set_active_lineup = async (id) => window.__activeLineupCalls.push(id);
@@ -30,7 +30,7 @@ test("PgSuiv sélectionne le lineup suivant et le renvoie à Python", async ({ p
   await expect.poll(() => page.evaluate(() => window.__activeLineupCalls)).toContain("std-ramp");
 });
 
-test("PgPréc depuis le premier lineup boucle sur le dernier pas (dernier spawn du groupe instant)", async ({ page }) => {
+test("Lineup précédent depuis le premier lineup boucle sur le dernier pas (dernier spawn du groupe instant)", async ({ page }) => {
   const picked = await page.evaluate(() => window.selectAdjacentLineup(-1));
 
   expect(picked).toEqual({ id: "instant-2", spotName: "Instant window" });

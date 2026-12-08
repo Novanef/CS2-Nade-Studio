@@ -40,7 +40,7 @@ def get_position(port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> 
 def is_player_connected(port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> bool:
     """True seulement si le plugin répond ET qu'un joueur est trouvé — regroupe
     "serveur non lancé" et "serveur lancé sans joueur" en un seul booléen, pour
-    l'affichage conditionnel de l'overlay (voir main.py)."""
+    le badge de carte serveur de la fenêtre principale (voir main.py)."""
     try:
         return get_position(port=port, timeout=timeout) is not None
     except PluginUnavailableError:

@@ -479,8 +479,8 @@ def test_get_server_map_name_plugin_unavailable(api, monkeypatch):
     assert api.get_server_map_name() is None
 
 
-# --- _teleport_to_lineup / on_fix_map_hotkey : correction du mismatch en jeu (F7),
-# voir le hotkey F6/on_test_hotkey qui appelle _teleport_to_lineup pendant que CS2
+# --- _teleport_to_lineup / menu_fix_map : correction du mismatch en jeu (« Carte du lineup »),
+# voir « Tester le lineup » (menu_test) qui appelle _teleport_to_lineup pendant que CS2
 # a le focus, sans clic possible sur l'overlay ---
 
 
@@ -536,29 +536,29 @@ def test_teleport_to_lineup_success_clears_pending_fix(isolated_storage, stub_pl
     assert main._pending_map_fix is None
 
 
-def test_on_fix_map_hotkey_no_pending_fix(monkeypatch):
+def test_menu_fix_map_no_pending_fix(monkeypatch):
     monkeypatch.setattr(main, "_pending_map_fix", None)
     messages = []
-    monkeypatch.setattr(main, "set_overlay_status", lambda state, message="": messages.append((state, message)))
+    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert messages[-1][0] == "error"
 
 
-def test_on_fix_map_hotkey_triggers_change_map(stub_plugin, monkeypatch):
+def test_menu_fix_map_triggers_change_map(stub_plugin, monkeypatch):
     monkeypatch.setattr(main, "_pending_map_fix", "dust2")
     stub_plugin.handler.routes["/debug/cmd"] = (200, {})
     messages = []
-    monkeypatch.setattr(main, "set_overlay_status", lambda state, message="": messages.append((state, message)))
+    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert main._pending_map_fix is None
     assert "dust2" in messages[-1][1]
 
 
-def test_on_fix_map_hotkey_plugin_unavailable(monkeypatch):
+def test_menu_fix_map_plugin_unavailable(monkeypatch):
     monkeypatch.setattr(main, "_pending_map_fix", "dust2")
 
     def raise_unavailable(*args, **kwargs):
@@ -569,9 +569,9 @@ def test_on_fix_map_hotkey_plugin_unavailable(monkeypatch):
     # tourne déjà sur dust2, la touche répond « Déjà sur de_dust2 » et le test échoue.
     monkeypatch.setattr(main.plugin_client, "get_map_name", raise_unavailable)
     messages = []
-    monkeypatch.setattr(main, "set_overlay_status", lambda state, message="": messages.append((state, message)))
+    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
 
-    main.on_fix_map_hotkey()
+    main.menu_fix_map()
 
     assert messages[-1][0] == "error"
 

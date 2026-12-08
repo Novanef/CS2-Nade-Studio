@@ -3,16 +3,15 @@ ce que l'app y montre de son état, et exécution des actions de son menu radio.
 
 Le menu radio paginé du plugin met en file les actions qui concernent l'app (capture,
 test, lineup précédent/suivant, carte du lineup) ; l'app les lit par GET /menu/actions
-(MenuActionPoller) et renvoie son état par POST /hud/status, à la place de la petite
-fenêtre overlay."""
+(MenuActionPoller) et renvoie son état par POST /hud/status."""
 
 from collections.abc import Callable
 
 from core.capture import CaptureDraft
 from core.models import Lineup
 
-# Repris de ui/overlay/overlay.js (STATUS_TEXT), la capture se faisant désormais par la
-# touche 5 du menu radio (page Lineups) plutôt que par F9.
+# Textes de l'ancienne petite fenêtre de l'app (overlay, retirée), la capture se faisant
+# par la touche 5 du menu radio (page Lineups).
 STATUS_TEXT = {
     "idle": "Aucune capture en cours",
     "ready": "Prêt à capturer (touche 5)",

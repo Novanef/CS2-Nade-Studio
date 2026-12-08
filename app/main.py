@@ -1,11 +1,11 @@
-"""Point d'entrée de l'application — fenêtre principale + overlay + hotkeys F9/F6.
+"""Point d'entrée de l'application — fenêtre principale ; la création en jeu passe par le
+menu radio et le HUD affichés par le plugin (voir core/hud.py).
 
 Voir docs/architecture-technique-lineups.md pour la vue d'ensemble des composants.
 """
 
 from __future__ import annotations
 
-import ctypes
 import json
 import os
 import threading
@@ -13,7 +13,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import keyboard
 import webview
 
 from core import api_base, hud, plugin_client, storage
@@ -44,37 +43,34 @@ def _load_env_file(path: Path) -> None:
 _load_env_file(REPO_ROOT / ".env")
 
 capture_session = CaptureSession()
-# Point d'impact (voir core/impact.py) : armé après F9 (draft) ou après un test F6 /
+# Point d'impact (voir core/impact.py) : armé après une capture (draft) ou après un test /
 # une navigation vers un lineup sans impact, sondé par _poll_impact_loop().
 impact_tracker = ImpactTracker()
 IMPACT_POLL_INTERVAL_SECONDS = 0.5
 main_window: webview.Window | None = None
-overlay_window: webview.Window | None = None
 
 # Valeur HideHUD d'origine pendant que le HUD est masqué manuellement (bouton
 # "Masquer le HUD"), None sinon — voir Api.toggle_hud(). Timing d'application côté
 # client jugé trop imprévisible pour être déclenché automatiquement à chaque
-# capture F9 (voir CLAUDE.md), donc ce bouton permet de le tester à la main.
+# capture (voir CLAUDE.md), donc ce bouton permet de le tester à la main.
 _hud_hidden_original: dict | None = None
 
-# Overlay affiché seulement quand le serveur + un joueur sont connectés — état
-# géré par _poll_overlay_visibility(), voir main().
-_overlay_visible = False
-_stop_overlay_polling = threading.Event()
-OVERLAY_POLL_INTERVAL_SECONDS = 1.5
+# Arrête les threads de sondage du plugin (carte serveur, impact, menu radio).
+_stop_polling = threading.Event()
+SERVER_POLL_INTERVAL_SECONDS = 1.5
 
 # Dernière map serveur connue, relevée par le même thread de polling — poussée à la
 # fenêtre principale (badge #serverMapBadge) uniquement quand elle change, voir
-# _poll_overlay_visibility().
+# _poll_server_map().
 _server_map_name: str | None = None
 
 # Lineup actuellement consulté dans la fenêtre principale, synchronisé depuis le JS
-# (Api.set_active_lineup) — utilisé par F6 (on_test_hotkey) pour téléporter vers ce
+# (Api.set_active_lineup) — utilisé par « Tester le lineup » (menu_test) pour téléporter vers ce
 # lineup quand aucune capture n'est en cours.
 _active_lineup_id: str | None = None
 
 # mapId attendu par le dernier mismatch de map détecté dans _teleport_to_lineup —
-# permet à F7 (on_fix_map_hotkey) de changer la map sans repasser par le clavier
+# permet à « Carte du lineup » (menu_fix_map) de changer la map sans repasser par le clavier
 # pour retaper son nom (voir aussi la commande chat .changelevel côté plugin).
 _pending_map_fix: str | None = None
 
@@ -84,7 +80,7 @@ class Api(BrowseApi):
         return "full"
 
     def set_active_lineup(self, lineup_id: str | None) -> None:
-        """Synchronise le lineup actuellement consulté dans l'UI — F6 (on_test_hotkey)
+        """Synchronise le lineup actuellement consulté dans l'UI — « Tester le lineup » (menu_test)
         téléporte vers ce lineup quand aucune capture n'est en cours."""
         global _active_lineup_id
         _active_lineup_id = lineup_id
@@ -123,7 +119,7 @@ class Api(BrowseApi):
             impact_tracker.disarm()
         else:
             impact_tracker.update_draft_grenade_type(grenadeType)
-        set_overlay_status("ready")
+        set_status("ready")
         return self._draft_view(draft)
 
     def start_edit_capture(self, lineup_id: str) -> dict:
@@ -133,8 +129,8 @@ class Api(BrowseApi):
         if lineup is None:
             return {"status": "error", "message": "Lineup introuvable."}
         capture_session.start_edit(lineup)
-        impact_tracker.disarm()  # réarmé par une recapture F9
-        set_overlay_status("ready")
+        impact_tracker.disarm()  # réarmé par une recapture
+        set_status("ready")
         return {"status": "started"}
 
     def update_capture_fields(
@@ -168,7 +164,7 @@ class Api(BrowseApi):
             if sibling is not None and sibling.id != draft.editingLineupId:
                 capture_session.start_edit(sibling)
                 impact_tracker.disarm()
-                set_overlay_status("ready")
+                set_status("ready")
                 return self._draft_view(capture_session.draft)
 
         draft = capture_session.update_fields(
@@ -252,7 +248,7 @@ class Api(BrowseApi):
     def cancel_capture(self) -> dict:
         capture_session.cancel()
         impact_tracker.disarm()
-        set_overlay_status("idle")
+        set_status("idle")
         return {"status": "cancelled"}
 
     @staticmethod
@@ -289,7 +285,7 @@ class Api(BrowseApi):
             updated = storage.update_lineup(draft.editingLineupId, **updated_lineup_fields(draft))
             capture_session.cancel()
             impact_tracker.disarm()
-            set_overlay_status("idle")
+            set_status("idle")
             if updated is None:
                 return {"status": "error", "message": "Lineup introuvable (supprimé entre-temps ?)."}
             return {"status": "saved", "lineup": self._lineup_view(updated)}
@@ -298,7 +294,7 @@ class Api(BrowseApi):
         storage.add_lineup(Lineup.from_dict(lineup_dict))
         capture_session.cancel()
         impact_tracker.disarm()
-        set_overlay_status("idle")
+        set_status("idle")
         return {"status": "saved", "lineup": lineup_dict}
 
     # --- Bascule HUD manuelle (test du timing d'application, voir CLAUDE.md) ---
@@ -331,14 +327,9 @@ _hud_sender = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hud-status")
 MENU_POLL_INTERVAL_SECONDS = 0.15
 
 
-def set_overlay_status(state: str, message: str = "") -> None:
+def set_status(state: str, message: str = "") -> None:
+    """État de l'app (capture, test, navigation…) affiché par le HUD en jeu."""
     _hud_sender.submit(_push_hud_status, state, message)
-    if overlay_window is None:
-        return
-    try:
-        overlay_window.evaluate_js(f"window.setStatus({state!r}, {message!r})")
-    except Exception:
-        pass  # la fenêtre overlay n'est peut-être pas encore chargée
 
 
 def _hud_lineup() -> tuple[str, str]:
@@ -363,37 +354,37 @@ def _push_hud_status(state: str, message: str) -> None:
 
 def _poll_menu_actions_loop() -> None:
     """Exécute les actions du menu radio en jeu destinées à l'app (voir core/hud.py) avec
-    les mêmes fonctions que les raccourcis F9/F6/F7/PgPréc/PgSuiv."""
+    capture, test, lineup précédent/suivant, carte du lineup."""
     poller = hud.MenuActionPoller(plugin_client.get_menu_actions, {
-        "capture": on_capture_hotkey,
-        "test": on_test_hotkey,
-        "previous": lambda: on_navigate_hotkey(-1),
-        "next": lambda: on_navigate_hotkey(1),
-        "fixmap": on_fix_map_hotkey,
+        "capture": menu_capture,
+        "test": menu_test,
+        "previous": lambda: menu_navigate(-1),
+        "next": lambda: menu_navigate(1),
+        "fixmap": menu_fix_map,
     })
-    while not _stop_overlay_polling.is_set():
+    while not _stop_polling.is_set():
         try:
             poller.poll_once()
         except Exception:
             pass  # plugin pas encore joignable : on réessaie au tour suivant
-        _stop_overlay_polling.wait(MENU_POLL_INTERVAL_SECONDS)
+        _stop_polling.wait(MENU_POLL_INTERVAL_SECONDS)
 
 
-def on_capture_hotkey() -> None:
-    set_overlay_status("capturing")
+def menu_capture() -> None:
+    set_status("capturing")
     try:
         result = capture_session.capture_now()
     except PluginUnavailableError:
-        set_overlay_status("error", "Plugin inaccessible")
+        set_status("error", "Plugin inaccessible")
         return
 
     if result["status"] == "captured":
         _arm_impact_for_draft()
-        set_overlay_status("captured")
+        set_status("captured")
     elif result["status"] == "no_player":
-        set_overlay_status("error", "Aucun joueur trouvé sur le serveur")
+        set_status("error", "Aucun joueur trouvé sur le serveur")
     else:
-        set_overlay_status("error", "Aucun lineup en cours de création")
+        set_status("error", "Aucun lineup en cours de création")
 
     if main_window is not None:
         try:
@@ -404,7 +395,7 @@ def on_capture_hotkey() -> None:
 
 def _current_detonation_sequence() -> int:
     """Seuil à l'armement du suivi d'impact : seules les détonations postérieures
-    comptent (un lancer fait avant F9/F6 ne doit jamais devenir l'impact)."""
+    comptent (un lancer fait avant la capture ou le test ne doit jamais devenir l'impact)."""
     try:
         detonation = plugin_client.get_last_detonation()
     except PluginUnavailableError:
@@ -420,8 +411,8 @@ def _arm_impact_for_draft() -> None:
 
 
 def _arm_impact_for_lineup(lineup_id: str) -> bool:
-    """Après un test F6 / une navigation : n'arme que si le lineup n'a pas encore
-    d'impact — un impact existant ne change que par une recapture F9 en édition."""
+    """Après un test / une navigation : n'arme que si le lineup n'a pas encore
+    d'impact — un impact existant ne change que par une recapture en édition."""
     lineup = storage.get_lineup(lineup_id)
     if lineup is None:
         return False
@@ -464,19 +455,19 @@ def _poll_impact_once():
     else:
         storage.update_lineup(action.lineup_id, landingPosition=action.position)
         _notify_main_window("window.onLibraryChanged && window.onLibraryChanged()")
-    set_overlay_status("captured", "Impact enregistré")
+    set_status("captured", "Impact enregistré")
     return action
 
 
 def _poll_impact_loop() -> None:
-    while not _stop_overlay_polling.is_set():
+    while not _stop_polling.is_set():
         try:
             _poll_impact_once()
         except Exception:
             # Une erreur transitoire (fichier verrouillé...) ne doit jamais tuer ce
             # thread démon pour le reste de la session.
             pass
-        _stop_overlay_polling.wait(IMPACT_POLL_INTERVAL_SECONDS)
+        _stop_polling.wait(IMPACT_POLL_INTERVAL_SECONDS)
 
 
 def _teleport_to_lineup(lineup_id: str) -> dict:
@@ -500,9 +491,9 @@ def _teleport_to_lineup(lineup_id: str) -> dict:
     expected_map = f"de_{lineup.mapId}"
     if server_map != expected_map:
         _pending_map_fix = lineup.mapId
-        # Message affiché sur l'overlay (panneau opaque de taille fixe, voir CLAUDE.md) —
-        # doit rester très court pour ne pas déborder et faire apparaître une scrollbar.
-        # Le détail (F7 / .changelevel) est déjà dans le rappel de hotkeys de l'overlay.
+        # Message affiché sur la ligne d'état du HUD en jeu —
+        # doit rester court (largeur du panneau).
+        # Correction : « Carte du lineup » (page Practice du menu) ou .changelevel.
         return {
             "status": "error",
             "message": f"Mauvaise map ({server_map or '?'})",
@@ -527,34 +518,34 @@ def _teleport_to_lineup(lineup_id: str) -> dict:
     return {"status": "ok" if ok else "error"}
 
 
-def on_test_hotkey() -> None:
+def menu_test() -> None:
     if capture_session.draft is not None and capture_session.draft.waypoint is not None:
         try:
             result = capture_session.test_now()
         except PluginUnavailableError:
-            set_overlay_status("error", "Plugin inaccessible")
+            set_status("error", "Plugin inaccessible")
             return
 
         if result["status"] == "teleported":
-            set_overlay_status("captured", "Téléporté au point de lancer")
+            set_status("captured", "Téléporté au point de lancer")
         else:
-            set_overlay_status("error", "Aucun waypoint capturé")
+            set_status("error", "Aucun waypoint capturé")
         return
 
     if _active_lineup_id is None:
-        set_overlay_status("error", "Aucun lineup sélectionné")
+        set_status("error", "Aucun lineup sélectionné")
         return
 
     result = _teleport_to_lineup(_active_lineup_id)
     if result["status"] == "ok":
         _arm_impact_for_lineup(_active_lineup_id)
-        set_overlay_status("captured", "Téléporté au lineup")
+        set_status("captured", "Téléporté au lineup")
     else:
-        set_overlay_status("error", result.get("message", "Erreur"))
+        set_status("error", result.get("message", "Erreur"))
 
 
-def on_navigate_hotkey(delta: int) -> None:
-    """PgSuiv/PgPréc — passe au lineup suivant/précédent de la liste affichée dans
+def menu_navigate(delta: int) -> None:
+    """Lineup suivant/précédent (menu radio, page Lineups) — passe au lineup suivant/précédent de la liste affichée dans
     la fenêtre principale (filtres et recherche actuels, un pas par spawn capturé
     pour un spot instant — voir selectAdjacentLineup dans main.js) et s'y téléporte.
     La sélection vit côté JS : on lui demande de l'avancer, elle renvoie le lineup
@@ -566,7 +557,7 @@ def on_navigate_hotkey(delta: int) -> None:
     except Exception:
         picked = None
     if not picked or not picked.get("id"):
-        set_overlay_status("error", "Aucun lineup dans la liste")
+        set_status("error", "Aucun lineup dans la liste")
         return
 
     global _active_lineup_id
@@ -574,20 +565,20 @@ def on_navigate_hotkey(delta: int) -> None:
     result = _teleport_to_lineup(picked["id"])
     if result["status"] == "ok":
         _arm_impact_for_lineup(picked["id"])
-        set_overlay_status("captured", picked.get("spotName") or "Téléporté au lineup")
+        set_status("captured", picked.get("spotName") or "Téléporté au lineup")
     else:
-        set_overlay_status("error", result.get("message", "Erreur"))
+        set_status("error", result.get("message", "Erreur"))
 
 
-def on_fix_map_hotkey() -> None:
-    """F7 — bascule le serveur sur la carte voulue dans l'app, sans ouvrir le chat
+def menu_fix_map() -> None:
+    """Carte du lineup (menu radio, page Practice) — bascule le serveur sur la carte voulue dans l'app, sans ouvrir le chat
     (voir aussi la commande .changelevel côté plugin, pour une map arbitraire) :
     la map attendue par le dernier mismatch détecté par _teleport_to_lineup en
     priorité, sinon celle du lineup sélectionné, sinon la carte affichée."""
     global _pending_map_fix
     map_id = _pending_map_fix or _selected_map_id()
     if map_id is None:
-        set_overlay_status("error", "Aucune carte sélectionnée")
+        set_status("error", "Aucune carte sélectionnée")
         return
 
     try:
@@ -596,17 +587,17 @@ def on_fix_map_hotkey() -> None:
         current_map = None  # vérification facultative : on tente quand même le changement
     if current_map == f"de_{map_id}":
         _pending_map_fix = None
-        set_overlay_status("captured", f"Déjà sur de_{map_id}")
+        set_status("captured", f"Déjà sur de_{map_id}")
         return
 
     try:
         plugin_client.change_map(map_id)
     except PluginUnavailableError:
-        set_overlay_status("error", "Plugin inaccessible")
+        set_status("error", "Plugin inaccessible")
         return
 
     _pending_map_fix = None
-    set_overlay_status("captured", f"Chargement de_{map_id}…")
+    set_status("captured", f"Chargement de_{map_id}…")
 
 
 def _selected_map_id() -> str | None:
@@ -624,23 +615,13 @@ def _selected_map_id() -> str | None:
         return None
 
 
-def _poll_overlay_visibility() -> None:
-    """Affiche/masque l'overlay selon que le serveur + un joueur sont connectés —
-    tourne dans un thread démon dédié, sur le même principe que le thread interne de
-    `keyboard.add_hotkey(...)` déjà utilisé dans ce fichier. `webview.Window.show()`/
-    `.hide()` peuvent être appelés depuis un thread autre que celui de la GUI, comme
-    `evaluate_js` l'est déjà depuis le callback thread de `keyboard`."""
-    global _overlay_visible, _server_map_name
-    while not _stop_overlay_polling.is_set():
+def _poll_server_map() -> None:
+    """Relève la carte du serveur (joueur connecté) et la pousse au badge de la
+    fenêtre principale quand elle change. Thread démon : `evaluate_js` peut être
+    appelé depuis un autre thread que celui de la GUI."""
+    global _server_map_name
+    while not _stop_polling.is_set():
         connected = plugin_client.is_player_connected()
-        if connected != _overlay_visible:
-            _overlay_visible = connected
-            if overlay_window is not None:
-                try:
-                    overlay_window.show() if connected else overlay_window.hide()
-                except Exception:
-                    pass
-
         try:
             map_name = plugin_client.get_map_name() if connected else None
         except PluginUnavailableError:
@@ -655,12 +636,7 @@ def _poll_overlay_visibility() -> None:
                 except Exception:
                     pass
 
-        _stop_overlay_polling.wait(OVERLAY_POLL_INTERVAL_SECONDS)
-
-
-def get_screen_size() -> tuple[int, int]:
-    user32 = ctypes.windll.user32
-    return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        _stop_polling.wait(SERVER_POLL_INTERVAL_SECONDS)
 
 
 _UI_WATCH_EXTENSIONS = {".html", ".js", ".css"}
@@ -704,7 +680,7 @@ def _watch_ui_and_reload(window: webview.Window, index_path: Path, poll_interval
 
 
 def main() -> None:
-    global main_window, overlay_window
+    global main_window
 
     api = Api()
     main_window_index = APP_DIR / "ui" / "main_window" / "index.html"
@@ -717,42 +693,13 @@ def main() -> None:
     )
     api_base.set_main_window(main_window)
 
-    screen_w, screen_h = get_screen_size()
-    overlay_w, overlay_h = 240, 100
-    margin = 24
-    overlay_window_index = APP_DIR / "ui" / "overlay" / "index.html"
-    overlay_window = webview.create_window(
-        "CS2 Nade Studio — Overlay",
-        str(overlay_window_index),
-        frameless=True,
-        on_top=True,
-        hidden=True,  # caché tant que _poll_overlay_visibility n'a pas confirmé une connexion —
-        # .hide() ne peut pas être appelé ici, la fenêtre native n'existe pas encore
-        # avant webview.start() (WebViewException: "Main window failed to start")
-        width=overlay_w,
-        height=overlay_h,
-        x=screen_w - overlay_w - margin,
-        y=margin,
-    )
-
-    keyboard.add_hotkey("f9", on_capture_hotkey)
-    # F10 est par défaut lié à "quitter le jeu" (cs_quit_prompt) dans de nombreuses
-    # configurations CS2 — F6 évite ce conflit.
-    keyboard.add_hotkey("f6", on_test_hotkey)
-    keyboard.add_hotkey("f7", on_fix_map_hotkey)
-    keyboard.add_hotkey("page down", lambda: on_navigate_hotkey(1))
-    keyboard.add_hotkey("page up", lambda: on_navigate_hotkey(-1))
-
     def _start_background_threads() -> None:
-        threading.Thread(target=_poll_overlay_visibility, daemon=True).start()
+        threading.Thread(target=_poll_server_map, daemon=True).start()
         threading.Thread(target=_poll_impact_loop, daemon=True).start()
         threading.Thread(target=_poll_menu_actions_loop, daemon=True).start()
         if os.environ.get("NADE_STUDIO_HOT_RELOAD") == "1":
             threading.Thread(
                 target=_watch_ui_and_reload, args=(main_window, main_window_index), daemon=True
-            ).start()
-            threading.Thread(
-                target=_watch_ui_and_reload, args=(overlay_window, overlay_window_index), daemon=True
             ).start()
 
     # Démarré via func= plutôt qu'avant webview.start() : les fenêtres natives ne sont
