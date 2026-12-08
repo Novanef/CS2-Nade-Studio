@@ -36,6 +36,7 @@ public class LineupCapturePlugin : BasePlugin
     private readonly AppActionQueue _appActions = new();
     private string _hudLineup = "";
     private string _hudLineupDetail = "";
+    private string _hudLineupGrenade = "";
 
     // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
     // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
@@ -187,8 +188,11 @@ public class LineupCapturePlugin : BasePlugin
             StatusClass: _hudStatusClass,
             Lineup: _hudLineup,
             LineupDetail: _hudLineupDetail,
+            LineupGrenade: _hudLineupGrenade,
             Bots: AliveBots().Count(b => _bots.PlacedAngles(b.Slot) is not null).ToString(),
-            LastThrow: last is null ? "—" : RadioMenu.GrenadeLabel(last.GrenadeType),
+            // Icône de la grenade ; tiret tant qu'aucun lancer n'est enregistré.
+            LastThrow: last is null ? "—" : "",
+            LastThrowGrenade: last?.GrenadeType ?? "",
             MenuTitle: _menu.Title,
             MenuEntries: _menu.Entries));
     }
@@ -223,6 +227,7 @@ public class LineupCapturePlugin : BasePlugin
         _hudStatusClass = AppStatus.StatusClass(status.State);
         _hudLineup = status.Lineup;
         _hudLineupDetail = status.LineupDetail;
+        _hudLineupGrenade = status.Grenade;
         var human = Utilities.GetPlayers().FirstOrDefault(IsHuman);
         if (human is not null)
             RefreshHud(human);

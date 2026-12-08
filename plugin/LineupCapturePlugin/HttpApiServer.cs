@@ -138,7 +138,7 @@ public class HttpApiServer
                     return;
                 }
 
-                var status = new AppStatus(request.State, request.Message, request.Lineup, request.LineupDetail);
+                var status = new AppStatus(request.State, request.Message, request.Lineup, request.LineupDetail, request.Grenade);
                 await RunOnMainThreadAsync(() => _onAppStatus(status)).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { success = true }).ConfigureAwait(false);
             }

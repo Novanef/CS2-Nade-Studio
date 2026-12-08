@@ -165,15 +165,4 @@ public class RadioMenuTests
     {
         Assert.Null(RadioMenu.ParseKey(text));
     }
-
-    [Theory]
-    [InlineData("smoke", "Smoke")]
-    [InlineData("flash", "Flash")]
-    [InlineData("he", "HE")]
-    [InlineData("molotov", "Molotov")]
-    [InlineData("decoy", "Decoy")]
-    public void GrenadeLabel(string type, string expected)
-    {
-        Assert.Equal(expected, RadioMenu.GrenadeLabel(type));
-    }
 }

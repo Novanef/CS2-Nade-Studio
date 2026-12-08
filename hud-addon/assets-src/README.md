@@ -1,9 +1,17 @@
 # Sources graphiques du HUD
 
-Issues de la maquette du HUD validée le 2026-12-05 (maquette supprimée depuis). Pas encore
-intégrées au HUD : prévues pour l'étape « assets » (conversion en PNG puis compilation en
-`.vtex_c` par les Workshop Tools ; le HUD les référencera en CSS `background-image:
-url("s2r://…vtex")` plutôt qu'avec `<Image>`, voir les pièges de nvmxre/cs2-ui-kit).
+Issues de la maquette du HUD validée le 2026-12-05 (maquette supprimée depuis).
+
+Les icônes de grenades du HUD sont **celles du jeu** (`panorama/images/icons/equipment/
+smokegrenade|flashbang|hegrenade|molotov|decoy.vsvg`, référencées en CSS sans être copiées
+dans l'addon) : rendu officiel, et pas de visuels tiers à redistribuer (les icônes des
+HUD de tournoi ESL/PGL/BLAST appartiennent à ces organisateurs). Les SVG ci-dessous ne
+sont plus utilisés que comme référence ; le logo n'est pas encore utilisé.
+
+**Limites du rendu SVG de Panorama** (constatées en jeu avec nos propres SVG) : les
+attributs de style de la racine `<svg>` sont ignorés (formes remplies en noir, sans
+contour) → les mettre sur chaque forme ; les arcs de chemin (`a`/`A`) ne sont pas
+dessinés → les convertir en courbes de Bézier (`C`). Cercles, droites et Béziers passent.
 
 ## Fichiers
 
@@ -26,12 +34,12 @@ url("s2r://…vtex")` plutôt qu'avec `<Image>`, voir les pièges de nvmxre/cs2-
 Police de la maquette : Barlow / Barlow Condensed (titres). Chargement d'une police
 personnalisée par un HUD de carte non vérifié : à défaut, police du jeu.
 
-## Carte du lineup en cours (étape 2, pas encore dans le HUD)
+## Carte du lineup en cours (dans le HUD)
 
 Bloc sous la ligne d'état, sur fond légèrement éclairci (`#ffffff0f`) :
 
-- icône du type de grenade + nom du lineup (« Smoke CT depuis T spawn ») ;
-- ligne secondaire : type · technique · nombre de waypoints (« Smoke · jumpthrow · 3 waypoints »).
+- icône du type de grenade (plus grande que le texte, blanc pur) + nom du lineup ;
+- ligne secondaire : type de lancer (« Accroupi · Jumpthrow · clic droit », voir app/core/hud.py).
 
 États de la ligne d'état prévus, repris de la petite fenêtre de l'app :
 aucun lineup en création, prêt à capturer, capture en cours, impact enregistré (vert),

@@ -6,16 +6,24 @@ from core.capture import CaptureDraft
 from core.models import Lineup, Position, ViewAngle, Waypoint
 
 
-def _waypoint(order: int) -> Waypoint:
+def _waypoint(order: int, type="throw", movement="stand", clickType="left", crouch=False) -> Waypoint:
     return Waypoint(
         order=order,
-        type="throw",
+        type=type,
         referenceType="aim",
         position=Position(0, 0, 0),
         viewAngle=ViewAngle(yaw=0, pitch=0),
-        movement="stand",
+        movement=movement,
         captured=True,
-        crouch=False,
+        crouch=crouch,
+        clickType=clickType,
+    )
+
+
+def _lineup(grenadeType="he", waypoints=None) -> Lineup:
+    return Lineup(
+        id="l1", mapId="inferno", side="T", grenadeType=grenadeType, spotName="HE banane",
+        source="manual", createdAt="", updatedAt="", waypoints=waypoints or [],
     )
 
 
@@ -32,34 +40,35 @@ def test_status_text_unknown_state_falls_back_to_state():
     assert hud.status_text("weird", "") == "weird"
 
 
-def test_draft_summary_before_capture():
-    draft = CaptureDraft(mapId="mirage", side="T", grenadeType="smoke", spotName="Smoke CT", movement="jump")
-
-    assert hud.draft_summary(draft) == ("Smoke CT", "Smoke · à capturer")
-
-
-def test_draft_summary_after_capture_and_unnamed():
-    draft = CaptureDraft(mapId="mirage", side="T", grenadeType="molotov", spotName="", waypoint=_waypoint(1))
-
-    assert hud.draft_summary(draft) == ("Nouveau lineup", "Molotov · position capturée")
-
-
-def test_lineup_summary_counts_waypoints():
-    lineup = Lineup(
-        id="l1", mapId="inferno", side="T", grenadeType="he", spotName="HE banane",
-        source="manual", createdAt="", updatedAt="", waypoints=[_waypoint(1), _waypoint(2)],
+def test_draft_summary_describes_throw_and_grenade():
+    draft = CaptureDraft(
+        mapId="mirage", side="T", grenadeType="smoke", spotName="Smoke CT",
+        movement="jump", clickType="right", crouch=False,
     )
 
-    assert hud.lineup_summary(lineup) == ("HE banane", "HE · 2 waypoints")
+    assert hud.draft_summary(draft) == hud.LineupSummary("Smoke CT", "Jumpthrow · clic droit", "smoke")
 
 
-def test_lineup_summary_singular_waypoint():
-    lineup = Lineup(
-        id="l1", mapId="inferno", side="T", grenadeType="flash", spotName="Flash",
-        source="manual", createdAt="", updatedAt="", waypoints=[_waypoint(1)],
+def test_draft_summary_unnamed_and_crouched():
+    draft = CaptureDraft(
+        mapId="mirage", side="T", grenadeType="molotov", spotName="",
+        movement="stand", clickType="left", crouch=True,
     )
 
-    assert hud.lineup_summary(lineup)[1] == "Flash · 1 waypoint"
+    assert hud.draft_summary(draft) == hud.LineupSummary("Nouveau lineup", "Accroupi · Throw · clic gauche", "molotov")
+
+
+def test_lineup_summary_uses_throw_waypoint():
+    lineup = _lineup("flash", [
+        _waypoint(1, type="checkpoint", movement="run"),
+        _waypoint(2, movement="wjump", clickType="middle"),
+    ])
+
+    assert hud.lineup_summary(lineup) == hud.LineupSummary("HE banane", "W+Jumpthrow · clic milieu", "flash")
+
+
+def test_lineup_summary_without_throw_waypoint():
+    assert hud.lineup_summary(_lineup("he")) == hud.LineupSummary("HE banane", "", "he")
 
 
 class _FakeMenu:

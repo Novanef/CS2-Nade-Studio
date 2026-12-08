@@ -80,7 +80,7 @@
 
 .Lineup {
     width: 100%;
-    flow-children: down;
+    flow-children: right;
     padding: 6px 8px;
     margin-bottom: 10px;
     background-color: #1a1f25;
@@ -90,6 +90,43 @@
 .Lineup.Hidden {
     visibility: collapse;
 }
+
+.LineupText {
+    flow-children: down;
+    vertical-align: center;
+}
+
+/* Icônes de grenade : celles du jeu (panorama/images/icons/equipment, silhouettes
+   blanches du fil des éliminations), référencées dans les fichiers de CS2 sans être
+   copiées dans l'addon. Plus grandes que le texte qu'elles remplacent, pour ressortir. */
+.GrenadeIcon {
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+.LineupIcon {
+    width: 34px;
+    height: 34px;
+    margin-right: 10px;
+    vertical-align: center;
+}
+
+.LastIcon {
+    width: 26px;
+    height: 26px;
+    margin-right: 4px;
+}
+
+.LastThrow {
+    flow-children: right;
+}
+
+.GrenadeIcon.G_smoke { background-image: url("s2r://panorama/images/icons/equipment/smokegrenade.vsvg"); }
+.GrenadeIcon.G_flash { background-image: url("s2r://panorama/images/icons/equipment/flashbang.vsvg"); }
+.GrenadeIcon.G_he { background-image: url("s2r://panorama/images/icons/equipment/hegrenade.vsvg"); }
+.GrenadeIcon.G_molotov { background-image: url("s2r://panorama/images/icons/equipment/molotov.vsvg"); }
+.GrenadeIcon.G_decoy { background-image: url("s2r://panorama/images/icons/equipment/decoy.vsvg"); }
 
 .LineupName {
     font-size: 16px;

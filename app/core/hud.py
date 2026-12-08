@@ -6,9 +6,10 @@ test, lineup précédent/suivant, carte du lineup) ; l'app les lit par GET /menu
 (MenuActionPoller) et renvoie son état par POST /hud/status."""
 
 from collections.abc import Callable
+from typing import NamedTuple
 
 from core.capture import CaptureDraft
-from core.models import Lineup
+from core.models import ClickType, Lineup, Movement, derive_throw_label
 
 # Textes de l'ancienne petite fenêtre de l'app (overlay, retirée), la capture se faisant
 # par la touche 5 du menu radio (page Lineups).
@@ -20,25 +21,45 @@ STATUS_TEXT = {
     "error": "Erreur",
 }
 
-GRENADE_LABEL = {"smoke": "Smoke", "flash": "Flash", "he": "HE", "molotov": "Molotov", "decoy": "Decoy"}
+CLICK_LABEL = {"left": "clic gauche", "right": "clic droit", "middle": "clic milieu"}
 
 
 def status_text(state: str, message: str) -> str:
     return message or STATUS_TEXT.get(state, state)
 
 
-def draft_summary(draft: CaptureDraft) -> tuple[str, str]:
-    """(nom, détail) du lineup en cours de création, pour la carte du lineup du HUD."""
-    grenade = GRENADE_LABEL.get(draft.grenadeType, draft.grenadeType)
-    progress = "position capturée" if draft.waypoint is not None else "à capturer"
-    return draft.spotName or "Nouveau lineup", f"{grenade} · {progress}"
+class LineupSummary(NamedTuple):
+    """Carte du lineup du HUD : nom, description du lancer, type de grenade (icône)."""
+
+    name: str
+    throw: str
+    grenade: str
 
 
-def lineup_summary(lineup: Lineup) -> tuple[str, str]:
-    """(nom, détail) d'un lineup de la bibliothèque (sélectionné ou atteint par navigation)."""
-    grenade = GRENADE_LABEL.get(lineup.grenadeType, lineup.grenadeType)
-    count = len(lineup.waypoints)
-    return lineup.spotName, f"{grenade} · {count} waypoint{'s' if count > 1 else ''}"
+def _throw_description(movement: Movement, click_type: ClickType | None, crouch: bool) -> str:
+    """« Accroupi · Jumpthrow · clic droit » : libellé du lancer de l'app (même règle que
+    Lineup.throw_label) complété du clic."""
+    parts = ["Accroupi"] if crouch else []
+    parts.append(derive_throw_label(movement, click_type or "left"))
+    if click_type in CLICK_LABEL:
+        parts.append(CLICK_LABEL[click_type])
+    return " · ".join(parts)
+
+
+def draft_summary(draft: CaptureDraft) -> LineupSummary:
+    """Lineup en cours de création (formulaire de l'app)."""
+    return LineupSummary(
+        draft.spotName or "Nouveau lineup",
+        _throw_description(draft.movement, draft.clickType, draft.crouch),
+        draft.grenadeType,
+    )
+
+
+def lineup_summary(lineup: Lineup) -> LineupSummary:
+    """Lineup de la bibliothèque (sélectionné ou atteint par navigation)."""
+    wp = lineup.throw_waypoint
+    throw = _throw_description(wp.movement, wp.clickType, wp.crouch) if wp is not None else ""
+    return LineupSummary(lineup.spotName, throw, lineup.grenadeType)
 
 
 class MenuActionPoller:

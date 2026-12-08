@@ -204,12 +204,14 @@ def test_set_hud_status_sends_state_message_and_lineup(stub_server):
     stub_server.handler.routes["/hud/status"] = (200, {"success": True})
 
     plugin_client.set_hud_status(
-        "captured", "Impact enregistré", "Smoke CT", "Smoke · 2 waypoints", port=stub_server.server_port,
+        "captured", "Impact enregistré", "Smoke CT", "Jumpthrow · clic gauche", "smoke",
+        port=stub_server.server_port,
     )
 
     assert json.loads(stub_server.handler.bodies[-1]) == {
         "State": "captured",
         "Message": "Impact enregistré",
         "Lineup": "Smoke CT",
-        "LineupDetail": "Smoke · 2 waypoints",
+        "LineupDetail": "Jumpthrow · clic gauche",
+        "Grenade": "smoke",
     }

@@ -44,8 +44,15 @@ public class AppActionQueue
 
 // État envoyé par l'app pour le HUD (POST /hud/status) : ce qu'affichait la petite
 // fenêtre de l'app (état + message) et le lineup en cours.
-public sealed record AppStatus(string State, string Message, string Lineup, string LineupDetail)
+public sealed record AppStatus(string State, string Message, string Lineup, string LineupDetail, string Grenade)
 {
+    public static readonly string[] GrenadeTypes = { "smoke", "flash", "he", "molotov", "decoy" };
+
+    // Classe CSS de l'icône de grenade du HUD (G_smoke…, image définie dans la feuille de
+    // style) ; vide pour un type inconnu : pas d'icône plutôt qu'une classe inattendue.
+    public static string GrenadeClass(string grenadeType)
+        => GrenadeTypes.Contains(grenadeType) ? $"G_{grenadeType}" : "";
+
     // Classe CSS de la ligne d'état du HUD (couleur), selon l'état de l'app.
     public static string StatusClass(string state) => state switch
     {

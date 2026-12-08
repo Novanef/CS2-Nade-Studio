@@ -47,6 +47,15 @@ Get-ChildItem -Path (Join-Path $contentDir "panorama\layout") -Filter "*.xml" -R
     if ($LASTEXITCODE -ne 0) { throw "Échec de compilation : $($_.FullName)" }
 }
 
+Write-Host "==> Compilation des images Panorama (SVG -> .vsvg_c)"
+$imagesDir = Join-Path $contentDir "panorama\images"
+if (Test-Path $imagesDir) {
+    Get-ChildItem -Path $imagesDir -Filter "*.svg" -Recurse | ForEach-Object {
+        & $compiler -nop4 -f -i $_.FullName | Select-String -Pattern "OK:|ERROR|failed" | ForEach-Object { Write-Host "   $_" }
+        if ($LASTEXITCODE -ne 0) { throw "Échec de compilation : $($_.FullName)" }
+    }
+}
+
 Write-Host "==> Fichiers non compilés"
 $radioSource = Join-Path $contentDir "resource\ui\radiopanel.txt"
 $radioDest = Join-Path $gameDir "resource\ui"

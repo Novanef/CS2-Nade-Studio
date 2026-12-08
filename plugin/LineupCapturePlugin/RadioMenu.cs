@@ -113,17 +113,6 @@ public class RadioMenu
         return key >= FirstKey && key <= LastKey ? key : null;
     }
 
-    // Type de grenade de GrenadeTracker ("smoke", "he"…) → libellé du HUD.
-    public static string GrenadeLabel(string grenadeType) => grenadeType switch
-    {
-        "smoke" => "Smoke",
-        "flash" => "Flash",
-        "he" => "HE",
-        "molotov" => "Molotov",
-        "decoy" => "Decoy",
-        _ => grenadeType,
-    };
-
     private void Navigate(string target)
     {
         switch (target)

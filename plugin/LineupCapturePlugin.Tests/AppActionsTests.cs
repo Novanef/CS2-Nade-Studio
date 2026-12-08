@@ -63,4 +63,17 @@ public class AppActionsTests
     {
         Assert.Equal(expected, AppStatus.StatusClass(state));
     }
+
+    [Theory]
+    [InlineData("smoke", "G_smoke")]
+    [InlineData("flash", "G_flash")]
+    [InlineData("he", "G_he")]
+    [InlineData("molotov", "G_molotov")]
+    [InlineData("decoy", "G_decoy")]
+    [InlineData("", "")]
+    [InlineData("inconnu", "")]
+    public void GrenadeClass_OnlyKnownTypes(string type, string expected)
+    {
+        Assert.Equal(expected, AppStatus.GrenadeClass(type));
+    }
 }

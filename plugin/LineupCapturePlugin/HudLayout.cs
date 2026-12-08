@@ -10,8 +10,10 @@ public sealed record HudState(
     string StatusClass,
     string Lineup,
     string LineupDetail,
+    string LineupGrenade,
     string Bots,
     string LastThrow,
+    string LastThrowGrenade,
     string MenuTitle,
     IReadOnlyList<MenuEntry> MenuEntries);
 
@@ -97,6 +99,8 @@ public class HudLayout
         Set(player, "ns_lineup_name", "lineup", state.Lineup);
         Set(player, "ns_lineup_detail", "detail", state.LineupDetail);
         _entity!.SetHasClassForPlayer(player, "ns_lineup", "Hidden", state.Lineup.Length == 0);
+        SetGrenadeIcon(player, "ns_lineup_icon", state.LineupGrenade);
+        SetGrenadeIcon(player, "ns_last_icon", state.LastThrowGrenade);
         Set(player, "ns_bots", "bots", state.Bots);
         Set(player, "ns_last", "last", state.LastThrow);
         Set(player, "ns_menu_title", "title", state.MenuTitle);
@@ -114,6 +118,17 @@ public class HudLayout
             return false;
         entity.SetHasClassForPlayer(player, "ns_panel", "Hidden", !visible);
         return true;
+    }
+
+    // Une seule classe G_<type> active sur le panneau d'icône (image : feuille de style).
+    private void SetGrenadeIcon(CCSPlayerController player, string panelId, string grenadeType)
+    {
+        var active = AppStatus.GrenadeClass(grenadeType);
+        foreach (var type in AppStatus.GrenadeTypes)
+        {
+            var cls = AppStatus.GrenadeClass(type);
+            _entity!.SetHasClassForPlayer(player, panelId, cls, cls == active);
+        }
     }
 
     private void Set(CCSPlayerController player, string panelId, string variable, string value)

@@ -332,7 +332,7 @@ def set_status(state: str, message: str = "") -> None:
     _hud_sender.submit(_push_hud_status, state, message)
 
 
-def _hud_lineup() -> tuple[str, str]:
+def _hud_lineup() -> hud.LineupSummary:
     """Lineup affiché sur la carte du HUD : celui en cours de création, sinon le lineup
     sélectionné (ou atteint par lineup précédent/suivant)."""
     if capture_session.draft is not None:
@@ -341,13 +341,13 @@ def _hud_lineup() -> tuple[str, str]:
         lineup = storage.get_lineup(_active_lineup_id)
         if lineup is not None:
             return hud.lineup_summary(lineup)
-    return "", ""
+    return hud.LineupSummary("", "", "")
 
 
 def _push_hud_status(state: str, message: str) -> None:
     try:
-        name, detail = _hud_lineup()
-        plugin_client.set_hud_status(state, hud.status_text(state, message), name, detail)
+        lineup = _hud_lineup()
+        plugin_client.set_hud_status(state, hud.status_text(state, message), lineup.name, lineup.throw, lineup.grenade)
     except Exception:
         pass  # plugin absent ou serveur arrêté : le HUD n'existe pas non plus
 

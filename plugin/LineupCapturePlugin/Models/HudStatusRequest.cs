@@ -7,4 +7,5 @@ public class HudStatusRequest
     public string Message { get; set; } = "";
     public string Lineup { get; set; } = "";
     public string LineupDetail { get; set; } = "";
+    public string Grenade { get; set; } = "";
 }

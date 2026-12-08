@@ -175,11 +175,15 @@ def set_hud_status(
     message: str,
     lineup: str = "",
     lineup_detail: str = "",
+    grenade: str = "",
     port: int = DEFAULT_PORT,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> None:
-    """État de l'app affiché par le HUD en jeu (ligne d'état et lineup en cours)."""
-    payload = {"State": state, "Message": message, "Lineup": lineup, "LineupDetail": lineup_detail}
+    """État de l'app affiché par le HUD en jeu (ligne d'état et lineup en cours ;
+    `grenade` = type smoke/flash/he/molotov/decoy, affiché en icône)."""
+    payload = {
+        "State": state, "Message": message, "Lineup": lineup, "LineupDetail": lineup_detail, "Grenade": grenade,
+    }
     try:
         response = requests.post(f"http://localhost:{port}/hud/status", json=payload, timeout=timeout)
         response.raise_for_status()
