@@ -16,14 +16,15 @@ Aujourd'hui, tout repose sur un serveur **local** et **un seul joueur humain** (
 - **Contrôle par adresse IP** : le plugin n'accepte une requête annoncée « SteamID X » que si elle vient de la même IP publique que la connexion de jeu du joueur X. Limites acceptées : deux joueurs d'un même foyer partagent l'IP (l'un pourrait usurper l'autre) ; un VPN ou un routage différent entre jeu et app fait refuser les requêtes.
 - **Pas de ticket d'authentification Steam** (SDK Steamworks côté app + clé API côté serveur) tant que le serveur reste entre amis ; à reconsidérer s'il devient public.
 
-## Questions ouvertes (à trancher avant de commencer)
+## Décisions prises le 2026-12-09
 
-1. **Bibliothèque de lineups** :
-   - **A.** chacun garde sa bibliothèque locale, le serveur ne sert qu'à s'entraîner ensemble (recommandé pour une première version) ;
-   - **B.** bibliothèque **partagée** entre joueurs : stockage central (base de données côté serveur ou service séparé), gestion des conflits et des droits, synchronisation des captures d'écran — un chantier à part entière, à planifier séparément.
-2. **Changement de carte** : réservé à un administrateur, soumis à un vote, ou libre (le dernier qui change gagne) ?
-3. **Hébergement** : serveur Linux loué (le plus courant et le moins cher) ou serveur Windows ? Voir l'étape 7.
-4. **Visibilité de l'addon Workshop** : public, ou non répertorié (lien partagé aux amis) ? Dans les deux cas il doit passer la modération ; un item privé n'est téléchargeable que par son propriétaire.
+1. **Bibliothèque de lineups : A** — chacun garde sa bibliothèque locale ; le serveur ne sert qu'à s'entraîner ensemble (une bibliothèque partagée serait un projet séparé).
+2. **Changement de carte : par vote** des joueurs humains connectés (voir étape 3).
+3. **Hébergement : Linux** (voir étape 7).
+
+## Question ouverte
+
+4. **Visibilité de l'addon Workshop** : recommandé **non répertorié** (accessible par lien, absent de la recherche) plutôt que public ; les deux passent la modération et ne changent rien pour les joueurs du serveur, à condition qu'un item non répertorié se télécharge bien chez un autre compte via MultiAddonManager — **non vérifié**, à tester à l'étape 8 (sinon : public).
 
 ## Étapes
 
@@ -65,7 +66,7 @@ Tests : la session et son cycle de vie sont de la logique pure, testables comme 
 
 | Action | Problème | Proposition |
 |---|---|---|
-| `.changelevel` / page Cartes / « Carte du lineup » | change la carte de tous | selon la question ouverte 2 (admin, vote ou libre) |
+| `.changelevel` / page Cartes / « Carte du lineup » | change la carte de tous | **vote** : la demande d'un joueur ouvre un vote (annonce dans le chat et sur le HUD de chacun, réponse par une touche du menu radio), adopté à la majorité des joueurs humains connectés, expiration après ~20 s ; un joueur seul sur le serveur change directement. Logique du vote en code pur testé (comme `RadioMenu`) |
 | `.botclear`, `.botkick` | retirent les bots des autres | n'agir que sur **ses** bots (propriétaire, étape 1) |
 | `.botplace`, `.botadd` | prennent un bot de l'équipe, peut-être celui d'un autre | ne reprendre que ses bots, ou des bots libres |
 | `.clearnades` | efface toutes les grenades | n'effacer que les projectiles et effets **lancés par le joueur** (`Thrower`/propriétaire de l'entité) |
@@ -87,7 +88,7 @@ Tests : la session et son cycle de vie sont de la logique pure, testables comme 
   - le délai de masquage avant capture (`_HUD_HIDE_DELAY_SECONDS = 0.35`, `app/core/capture.py`) devra sans doute augmenter du temps aller-retour ;
   - les délais d'attente (`DEFAULT_TIMEOUT = 2.0`) restent raisonnables ;
   - le sondage du menu (150 ms) reste acceptable.
-- **Bibliothèque** : selon la question ouverte 1. En version A, rien ne change.
+- **Bibliothèque** : version A retenue, rien ne change.
 
 ### 6. Addon Workshop
 
@@ -97,8 +98,8 @@ Tests : la session et son cycle de vie sont de la logique pure, testables comme 
 
 ### 7. Hébergement
 
-- **Linux (recommandé)** : serveur CS2 dédié via SteamCMD (le bug de `force_install_dir` noté dans CLAUDE.md est propre à notre installation Windows), Metamod, CounterStrikeSharp et MultiAddonManager en versions Linux, plugin compilé tel quel (.NET, `net10.0`). Scripts d'installation à écrire en bash (les nôtres sont en PowerShell) — d'où la règle « Windows uniquement » à lever pour le serveur.
-- **Windows** : réutilise `scripts/setup-server.ps1`, mais offres plus rares et plus chères.
+- **Linux (retenu)** : serveur CS2 dédié via SteamCMD (le bug de `force_install_dir` noté dans CLAUDE.md est propre à notre installation Windows), Metamod, CounterStrikeSharp et MultiAddonManager en versions Linux, plugin compilé tel quel (.NET, `net10.0`). Scripts d'installation à écrire en bash (les nôtres sont en PowerShell) — d'où la règle « Windows uniquement » à lever pour le serveur.
+- *(écarté : Windows — réutiliserait `scripts/setup-server.ps1`, mais offres plus rares et plus chères.)*
 - **Réseau** : ports UDP 27015 (jeu) et TCP 443 (API via le proxy) ouverts ; `sv_lan 0` ; un **jeton GSLT** (Game Server Login Token, lié à un compte Steam) pour un serveur joignable depuis internet.
 - **Mises à jour CS2** : le serveur doit suivre chaque mise à jour du jeu, ainsi que CS# et MultiAddonManager (voir la procédure locale dans `docs/installation-locale.md`), sous peine de refuser les clients ou de crasher.
 
