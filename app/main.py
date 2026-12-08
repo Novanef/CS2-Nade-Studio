@@ -10,12 +10,13 @@ import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import keyboard
 import webview
 
-from core import api_base, plugin_client, storage
+from core import api_base, hud, plugin_client, storage
 from core.api_base import BrowseApi
 from core.capture import CaptureSession, new_lineup_dict, updated_lineup_fields
 from core.impact import ImpactTracker
@@ -324,13 +325,58 @@ class Api(BrowseApi):
         return {"status": "hidden"}
 
 
+# Envoi au HUD en jeu sur un seul thread : jamais bloquant pour le raccourci ou l'action
+# du menu qui change l'état, et les états arrivent dans l'ordre où ils ont été émis.
+_hud_sender = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hud-status")
+MENU_POLL_INTERVAL_SECONDS = 0.15
+
+
 def set_overlay_status(state: str, message: str = "") -> None:
+    _hud_sender.submit(_push_hud_status, state, message)
     if overlay_window is None:
         return
     try:
         overlay_window.evaluate_js(f"window.setStatus({state!r}, {message!r})")
     except Exception:
         pass  # la fenêtre overlay n'est peut-être pas encore chargée
+
+
+def _hud_lineup() -> tuple[str, str]:
+    """Lineup affiché sur la carte du HUD : celui en cours de création, sinon le lineup
+    sélectionné (ou atteint par lineup précédent/suivant)."""
+    if capture_session.draft is not None:
+        return hud.draft_summary(capture_session.draft)
+    if _active_lineup_id is not None:
+        lineup = storage.get_lineup(_active_lineup_id)
+        if lineup is not None:
+            return hud.lineup_summary(lineup)
+    return "", ""
+
+
+def _push_hud_status(state: str, message: str) -> None:
+    try:
+        name, detail = _hud_lineup()
+        plugin_client.set_hud_status(state, hud.status_text(state, message), name, detail)
+    except Exception:
+        pass  # plugin absent ou serveur arrêté : le HUD n'existe pas non plus
+
+
+def _poll_menu_actions_loop() -> None:
+    """Exécute les actions du menu radio en jeu destinées à l'app (voir core/hud.py) avec
+    les mêmes fonctions que les raccourcis F9/F6/F7/PgPréc/PgSuiv."""
+    poller = hud.MenuActionPoller(plugin_client.get_menu_actions, {
+        "capture": on_capture_hotkey,
+        "test": on_test_hotkey,
+        "previous": lambda: on_navigate_hotkey(-1),
+        "next": lambda: on_navigate_hotkey(1),
+        "fixmap": on_fix_map_hotkey,
+    })
+    while not _stop_overlay_polling.is_set():
+        try:
+            poller.poll_once()
+        except Exception:
+            pass  # plugin pas encore joignable : on réessaie au tour suivant
+        _stop_overlay_polling.wait(MENU_POLL_INTERVAL_SECONDS)
 
 
 def on_capture_hotkey() -> None:
@@ -700,6 +746,7 @@ def main() -> None:
     def _start_background_threads() -> None:
         threading.Thread(target=_poll_overlay_visibility, daemon=True).start()
         threading.Thread(target=_poll_impact_loop, daemon=True).start()
+        threading.Thread(target=_poll_menu_actions_loop, daemon=True).start()
         if os.environ.get("NADE_STUDIO_HOT_RELOAD") == "1":
             threading.Thread(
                 target=_watch_ui_and_reload, args=(main_window, main_window_index), daemon=True

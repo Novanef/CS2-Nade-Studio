@@ -36,7 +36,8 @@ class _StubHandler(BaseHTTPRequestHandler):
         self._handle()
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.bodies.append(body)
         self._handle()
 
     def log_message(self, *args):
@@ -47,7 +48,7 @@ class _StubHandler(BaseHTTPRequestHandler):
 def stub_server():
     """Démarre un serveur HTTP réel sur un port libre ; les tests configurent
     `stub_server.routes` avant chaque appel à plugin_client."""
-    handler = type("Handler", (_StubHandler,), {"routes": {}, "requests": []})
+    handler = type("Handler", (_StubHandler,), {"routes": {}, "requests": [], "bodies": []})
     server = HTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -180,3 +181,35 @@ def test_get_last_detonation_none_yet(stub_server):
 def test_get_last_detonation_server_unreachable_raises():
     with pytest.raises(plugin_client.PluginUnavailableError):
         plugin_client.get_last_detonation(port=1, timeout=0.2)
+
+
+def test_get_menu_actions_after_last_seen(stub_server):
+    stub_server.handler.routes["/menu/actions"] = (
+        200, {"last": 5, "actions": [{"seq": 5, "action": "capture"}]},
+    )
+
+    last, actions = plugin_client.get_menu_actions(after=4, port=stub_server.server_port)
+
+    assert last == 5
+    assert actions == [{"seq": 5, "action": "capture"}]
+    assert stub_server.handler.requests[-1] == "/menu/actions?after=4"
+
+
+def test_get_menu_actions_server_unreachable_raises():
+    with pytest.raises(plugin_client.PluginUnavailableError):
+        plugin_client.get_menu_actions(after=0, port=1)
+
+
+def test_set_hud_status_sends_state_message_and_lineup(stub_server):
+    stub_server.handler.routes["/hud/status"] = (200, {"success": True})
+
+    plugin_client.set_hud_status(
+        "captured", "Impact enregistré", "Smoke CT", "Smoke · 2 waypoints", port=stub_server.server_port,
+    )
+
+    assert json.loads(stub_server.handler.bodies[-1]) == {
+        "State": "captured",
+        "Message": "Impact enregistré",
+        "Lineup": "Smoke CT",
+        "LineupDetail": "Smoke · 2 waypoints",
+    }

@@ -4,8 +4,9 @@
 	</styles>
 
 	<!-- Variables écrites par le plugin (HudLayout.Show) : ns_map/map, ns_status/status,
-	     ns_bots/bots, ns_last/last, ns_menu_title/title, ns_labelN/label (N = 5..9) ;
-	     classe Off sur ns_rowN pour un emplacement vide. -->
+	     ns_lineup_name/lineup, ns_lineup_detail/detail, ns_bots/bots, ns_last/last,
+	     ns_menu_title/title, ns_labelN/label (N = 5..9) ; classes Ok/Error/Info sur
+	     ns_status, Hidden sur ns_lineup (aucun lineup), Off sur ns_rowN (emplacement vide). -->
 	<Panel class="Root">
 		<Panel id="ns_panel">
 			<Panel class="Header">
@@ -14,6 +15,11 @@
 			</Panel>
 
 			<Label id="ns_status" class="Status" text="{s:status}" />
+
+			<Panel id="ns_lineup" class="Lineup Hidden">
+				<Label id="ns_lineup_name" class="LineupName" text="{s:lineup}" />
+				<Label id="ns_lineup_detail" class="LineupDetail" text="{s:detail}" />
+			</Panel>
 
 			<Panel class="Stats">
 				<Panel class="Stat">

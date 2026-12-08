@@ -40,7 +40,9 @@ HTTP local, port 5050 par défaut (configurable si conflit) :
 - `POST /teleport` → déplace le joueur vers une position et un angle donnés
 - `GET /status` → carte chargée par le serveur (vérifiée avant une téléportation, et par F7)
 - `GET /grenades/last-detonation` → dernière détonation de grenade du joueur (point d'impact des lineups, voir `app/core/impact.py`)
-- `/capture/prepare`, `/capture/restore` → masquage HUD/grenades/trajectoires pendant un screenshot
+- `/capture/prepare`, `/capture/restore` → masquage HUD/grenades/trajectoires (et du HUD Nade Studio) pendant un screenshot
+- `GET /menu/actions?after=N` → actions du menu radio en jeu destinées à l'app (capture, test, lineups, carte du lineup), sondées toutes les 150 ms (`core/hud.py`, `MenuActionPoller`)
+- `POST /hud/status` → état de l'app (état, message, lineup en cours) affiché par le HUD en jeu
 - `/debug/entities?contains=...`, `/debug/spawns`, `/debug/cmd`... → diagnostic
 
 Sans joueur connecté, le serveur hiberne et les requêtes tardent : lancer avec `+sv_hibernate_when_empty 0` pour tester l'API seule. `HttpApiServer` renvoie une 500 après 5 s si le thread principal ne répond pas.

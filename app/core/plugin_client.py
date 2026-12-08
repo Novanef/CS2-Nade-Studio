@@ -155,3 +155,33 @@ def restore_capture(original: dict, port: int = DEFAULT_PORT, timeout: float = D
         raise PluginUnavailableError(str(exc)) from exc
 
     return bool(response.json().get("success"))
+
+
+def get_menu_actions(after: int, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> tuple[int, list[dict]]:
+    """Actions du menu radio destinées à l'app (capture, test, lineups…) au-delà du
+    numéro `after` : renvoie (dernier numéro, [{"seq", "action"}, …]). Voir core/hud.py."""
+    try:
+        response = requests.get(f"http://localhost:{port}/menu/actions", params={"after": after}, timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PluginUnavailableError(str(exc)) from exc
+
+    data = response.json()
+    return int(data.get("last", 0)), list(data.get("actions", []))
+
+
+def set_hud_status(
+    state: str,
+    message: str,
+    lineup: str = "",
+    lineup_detail: str = "",
+    port: int = DEFAULT_PORT,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> None:
+    """État de l'app affiché par le HUD en jeu (ligne d'état et lineup en cours)."""
+    payload = {"State": state, "Message": message, "Lineup": lineup, "LineupDetail": lineup_detail}
+    try:
+        response = requests.post(f"http://localhost:{port}/hud/status", json=payload, timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PluginUnavailableError(str(exc)) from exc

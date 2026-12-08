@@ -32,10 +32,12 @@ from core.storage import SCREENSHOTS_DIR
 
 CS2_WINDOW_TITLE = "Counter-Strike 2"
 
-# Court délai de sécurité après /capture/prepare avant le screenshot — l'effet est
-# quasi instantané depuis le fix Utilities.SetStateChanged (voir HttpApiServer.cs
-# et CLAUDE.md), mais laisse une marge pour le round-trip réseau.
-_HUD_HIDE_DELAY_SECONDS = 0.1
+# Délai après /capture/prepare avant le screenshot. Le HUD de base disparaît quasi
+# instantanément depuis le fix Utilities.SetStateChanged (voir HttpApiServer.cs et
+# CLAUDE.md), mais le menu radio — ouvert pendant une capture lancée depuis le menu en
+# jeu — a un fondu de sortie (0.1-0.2 s, hudradio.vcss) : à 0.1 s il apparaissait encore
+# sur la capture.
+_HUD_HIDE_DELAY_SECONDS = 0.35
 
 # Viseur dessiné par l'app (le vrai viseur du jeu est masqué avec le reste du HUD
 # pendant la capture, voir HideHUD dans HttpApiServer.cs) — toujours au centre exact

@@ -11,9 +11,9 @@
 
 #ns_panel {
     /* Juste ce qu'il faut pour couvrir le menu natif (~528 à ~840px) avec le contenu. */
-    position: 8px 450px 0px;
+    position: 8px 400px 0px;
     width: 360px;
-    height: 410px;
+    height: 460px;
     flow-children: down;
     padding: 12px 14px;
     /* Opaque : à 94 % (f0), le texte du menu radio natif restait visible en dessous. */
@@ -64,6 +64,41 @@
 .Status {
     font-size: 17px;
     margin-bottom: 10px;
+}
+
+.Status.Ok {
+    color: #5ee89a;
+}
+
+.Status.Error {
+    color: #ff6b6b;
+}
+
+.Status.Info {
+    color: #9fd8ff;
+}
+
+.Lineup {
+    width: 100%;
+    flow-children: down;
+    padding: 6px 8px;
+    margin-bottom: 10px;
+    background-color: #1a1f25;
+    border-radius: 4px;
+}
+
+.Lineup.Hidden {
+    visibility: collapse;
+}
+
+.LineupName {
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.LineupDetail {
+    font-size: 14px;
+    color: #b8c2cc;
 }
 
 .Stats {

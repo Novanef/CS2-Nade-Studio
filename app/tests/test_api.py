@@ -565,6 +565,9 @@ def test_on_fix_map_hotkey_plugin_unavailable(monkeypatch):
         raise plugin_client.PluginUnavailableError("down")
 
     monkeypatch.setattr(main.plugin_client, "change_map", raise_unavailable)
+    # Sans ça, get_map_name interroge le vrai plugin sur le port 5050 : si un serveur
+    # tourne déjà sur dust2, la touche répond « Déjà sur de_dust2 » et le test échoue.
+    monkeypatch.setattr(main.plugin_client, "get_map_name", raise_unavailable)
     messages = []
     monkeypatch.setattr(main, "set_overlay_status", lambda state, message="": messages.append((state, message)))
 

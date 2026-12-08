@@ -7,6 +7,9 @@ namespace LineupCapturePlugin;
 public sealed record HudState(
     string Map,
     string Status,
+    string StatusClass,
+    string Lineup,
+    string LineupDetail,
     string Bots,
     string LastThrow,
     string MenuTitle,
@@ -26,6 +29,9 @@ public class HudLayout
     public const string LayoutPath = "panorama/layout/custom_game/nadestudio_hud.xml";
 
     private CCSCustomHudLayout? _entity;
+
+    // Classes de couleur de la ligne d'état (AppStatus.StatusClass).
+    private static readonly string[] StatusClasses = { "Ok", "Error", "Info" };
 
     public void EnsureSpawned()
     {
@@ -86,6 +92,11 @@ public class HudLayout
 
         Set(player, "ns_map", "map", state.Map);
         Set(player, "ns_status", "status", state.Status);
+        foreach (var cls in StatusClasses)
+            _entity!.SetHasClassForPlayer(player, "ns_status", cls, cls == state.StatusClass);
+        Set(player, "ns_lineup_name", "lineup", state.Lineup);
+        Set(player, "ns_lineup_detail", "detail", state.LineupDetail);
+        _entity!.SetHasClassForPlayer(player, "ns_lineup", "Hidden", state.Lineup.Length == 0);
         Set(player, "ns_bots", "bots", state.Bots);
         Set(player, "ns_last", "last", state.LastThrow);
         Set(player, "ns_menu_title", "title", state.MenuTitle);

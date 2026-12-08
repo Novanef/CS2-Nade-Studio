@@ -29,6 +29,13 @@ public class LineupCapturePlugin : BasePlugin
     private readonly HudLayout _hud = new();
     private readonly RadioMenu _menu = new();
     private string _hudStatus = "Touche radio pour ouvrir le menu";
+    private string _hudStatusClass = "";
+
+    // Canal avec l'app (HttpApiServer) : actions du menu qu'elle exécute (capture, test,
+    // lineups…) et lineup en cours qu'elle signale pour le HUD.
+    private readonly AppActionQueue _appActions = new();
+    private string _hudLineup = "";
+    private string _hudLineupDetail = "";
 
     // PV internes des bots : très au-dessus de tout dégât possible en un coup, pour que
     // le moteur calcule et rapporte les vrais dégâts (pas plafonnés aux PV restants) et
@@ -129,7 +136,7 @@ public class LineupCapturePlugin : BasePlugin
     {
         try
         {
-            var server = new HttpApiServer(port: 5050, _grenades);
+            var server = new HttpApiServer(port: 5050, _grenades, _appActions, OnAppStatus, (player, visible) => _hud.SetVisible(player, visible));
             server.Start();
             _server = server;
             Console.WriteLine("[LineupCapturePlugin] API HTTP démarrée sur le port 5050");
@@ -177,6 +184,9 @@ public class LineupCapturePlugin : BasePlugin
         _hud.Show(player, new HudState(
             Map: Server.MapName,
             Status: _hudStatus,
+            StatusClass: _hudStatusClass,
+            Lineup: _hudLineup,
+            LineupDetail: _hudLineupDetail,
             Bots: AliveBots().Count(b => _bots.PlacedAngles(b.Slot) is not null).ToString(),
             LastThrow: last is null ? "—" : RadioMenu.GrenadeLabel(last.GrenadeType),
             MenuTitle: _menu.Title,
@@ -205,6 +215,19 @@ public class LineupCapturePlugin : BasePlugin
 
     // Un bot ajouté par bot_add_* n'est placé qu'après ~0,5 s (PlaceBotOnPlayer) : le
     // rafraîchissement immédiat ne le compterait pas encore.
+    // POST /hud/status (thread principal) : l'état de l'app remplace la ligne d'état et le
+    // lineup affichés par le HUD.
+    private void OnAppStatus(AppStatus status)
+    {
+        _hudStatus = status.Message;
+        _hudStatusClass = AppStatus.StatusClass(status.State);
+        _hudLineup = status.Lineup;
+        _hudLineupDetail = status.LineupDetail;
+        var human = Utilities.GetPlayers().FirstOrDefault(IsHuman);
+        if (human is not null)
+            RefreshHud(human);
+    }
+
     private void RefreshHudSoon(CCSPlayerController player)
     {
         RefreshHud(player);
@@ -219,10 +242,14 @@ public class LineupCapturePlugin : BasePlugin
             case MenuActionKind.Chat:
                 RunChatCommand(player, entry.Value.Argument);
                 _hudStatus = $"{entry.Value.Label} ✓";
+                _hudStatusClass = "";
                 break;
             case MenuActionKind.App:
-                // Le canal plugin → app arrive à l'étape 2 (capture, test, lineups).
-                _hudStatus = $"{entry.Value.Label} : bientôt";
+                // Exécutée par l'app, qui sonde GET /menu/actions et renvoie son état
+                // (POST /hud/status → OnAppStatus). Sans app lancée, rien ne répond.
+                _appActions.Enqueue(entry.Value.Argument);
+                _hudStatus = $"{entry.Value.Label}…";
+                _hudStatusClass = "Info";
                 break;
         }
         RefreshHudSoon(player);

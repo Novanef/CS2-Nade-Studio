@@ -13,11 +13,24 @@ public class HttpApiServer
 {
     private readonly HttpListener _listener = new();
     private readonly GrenadeTracker _grenades;
+    private readonly AppActionQueue _appActions;
+    private readonly Action<AppStatus> _onAppStatus;
+    private readonly Action<CCSPlayerController, bool> _setHudVisible;
 
-    public HttpApiServer(int port, GrenadeTracker grenades)
+    // appActions / onAppStatus / setHudVisible : canal du menu radio et du HUD en jeu
+    // (LineupCapturePlugin). Les deux callbacks sont appelés sur le thread principal.
+    public HttpApiServer(
+        int port,
+        GrenadeTracker grenades,
+        AppActionQueue appActions,
+        Action<AppStatus> onAppStatus,
+        Action<CCSPlayerController, bool> setHudVisible)
     {
         _listener.Prefixes.Add($"http://localhost:{port}/");
         _grenades = grenades;
+        _appActions = appActions;
+        _onAppStatus = onAppStatus;
+        _setHudVisible = setHudVisible;
     }
 
     public void Start()
@@ -102,6 +115,31 @@ public class HttpApiServer
                 }
 
                 await RunOnMainThreadAsync(() => RestoreCapture(request.Original)).ConfigureAwait(false);
+                await WriteJsonAsync(context, new { success = true }).ConfigureAwait(false);
+            }
+            else if (path == "/menu/actions" && context.Request.HttpMethod == "GET")
+            {
+                // Sondé par l'app (~150 ms) : actions du menu radio qui la concernent
+                // (capture, test, lineups…), après le numéro `after` déjà traité. File
+                // thread-safe, pas d'entité lue : pas besoin du thread principal.
+                long.TryParse(context.Request.QueryString["after"], out var after);
+                var actions = _appActions.Since(after).Select(a => new { seq = a.Seq, action = a.Action });
+                await WriteJsonAsync(context, new { last = _appActions.Last, actions }).ConfigureAwait(false);
+            }
+            else if (path == "/hud/status" && context.Request.HttpMethod == "POST")
+            {
+                using var reader = new StreamReader(context.Request.InputStream);
+                var body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                var request = JsonSerializer.Deserialize<HudStatusRequest>(body);
+                if (request is null)
+                {
+                    context.Response.StatusCode = 400;
+                    context.Response.Close();
+                    return;
+                }
+
+                var status = new AppStatus(request.State, request.Message, request.Lineup, request.LineupDetail);
+                await RunOnMainThreadAsync(() => _onAppStatus(status)).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { success = true }).ConfigureAwait(false);
             }
             else if (path == "/status" && context.Request.HttpMethod == "GET")
@@ -359,6 +397,8 @@ public class HttpApiServer
         Utilities.SetStateChanged(pawn, "CBasePlayerPawn", "m_iHideHUD");
         player.ReplicateConVar("mp_maxmoney", "0");
         LineupCapturePlugin.HideEffectsForCapture = true;
+        // Notre HUD (custom_hud_layout) n'est pas concerné par m_iHideHUD.
+        _setHudVisible(player, false);
 
         return original;
     }
@@ -388,6 +428,7 @@ public class HttpApiServer
         var maxMoney = ConVar.Find("mp_maxmoney")?.GetPrimitiveValue<int>() ?? 16000;
         player.ReplicateConVar("mp_maxmoney", maxMoney.ToString());
         LineupCapturePlugin.HideEffectsForCapture = false;
+        _setHudVisible(player, true);
     }
 
     private List<string> ListEntityDesignerNames(string[] keywords)
