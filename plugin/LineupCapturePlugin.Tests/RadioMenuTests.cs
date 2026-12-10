@@ -124,7 +124,7 @@ public class RadioMenuTests
 
         Assert.Equal("CARTES 1 / 4", menu.Title);
         Assert.Equal(
-            new[] { "mirage", "ancient", "inferno", "dust2", "nuke", "anubis", "overpass", "train", "vertigo", "cache" }
+            new[] { "dust2", "mirage", "inferno", "cache", "ancient", "nuke", "anubis", "train", "vertigo", "overpass" }
                 .Select(m => $".changelevel de_{m}"),
             seen);
     }
@@ -134,14 +134,14 @@ public class RadioMenuTests
     {
         var menu = OnPage(8);
 
-        Assert.Equal(new MenuEntry(5, "de_mirage", MenuActionKind.Chat, ".changelevel de_mirage"), menu.Entries[0]);
+        Assert.Equal(new MenuEntry(5, "de_dust2", MenuActionKind.Chat, ".changelevel de_dust2"), menu.Entries[0]);
         Assert.Equal("Cartes suivantes", menu.Entries[3].Label);
     }
 
     [Fact]
     public void EmptyEntry_DoesNothing()
     {
-        var menu = OnPage(8, 8, 8, 8); // dernière page des cartes : de_cache seul
+        var menu = OnPage(8, 8, 8, 8); // dernière page des cartes : de_overpass seul
 
         Assert.Equal("CARTES 4 / 4", menu.Title);
         Assert.Equal(MenuActionKind.None, menu.Entries[1].Kind);

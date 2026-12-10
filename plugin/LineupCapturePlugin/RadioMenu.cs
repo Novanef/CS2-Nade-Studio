@@ -24,7 +24,7 @@ public class RadioMenu
 
     // Ordre de app/data/maps.json.
     private static readonly string[] Maps =
-        { "mirage", "ancient", "inferno", "dust2", "nuke", "anubis", "overpass", "train", "vertigo", "cache" };
+        { "dust2", "mirage", "inferno", "cache", "ancient", "nuke", "anubis", "train", "vertigo", "overpass" };
 
     private static readonly int MapPageCount = (Maps.Length + MapsPerPage - 1) / MapsPerPage;
 
