@@ -3,6 +3,7 @@ using System.Linq;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
+using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Utils;
 
@@ -131,6 +132,7 @@ public class LineupCapturePlugin : BasePlugin
         AddCommandListener("say_team", OnSayCommand);
 
         RegisterHud();
+        RegisterInfiniteMoney();
     }
 
     // Port 5050 encore pris (ex. ancien serveur en cours d'arrêt au redémarrage) : sans
@@ -661,7 +663,7 @@ public class LineupCapturePlugin : BasePlugin
             // après RemoveWeapons — son IA économique la lui rend aussitôt. Technique
             // reprise d'OpenPrefirePrac (`SetMoney(bot, 0)` avant `RemoveWeapons`/
             // `GiveNamedItem`).
-            SetBotMoney(bot, 0);
+            SetMoney(bot, 0);
             bot.RemoveWeapons();
             bot.GiveNamedItem(GetSpawnDesignerName(humanWeapon));
         }
@@ -688,14 +690,34 @@ public class LineupCapturePlugin : BasePlugin
     private static string GetSpawnDesignerName(CBasePlayerWeapon weapon)
         => weapon.GetVData<CCSWeaponBaseVData>()?.Name ?? weapon.DesignerName;
 
-    private static void SetBotMoney(CCSPlayerController bot, int amount)
+    private static void SetMoney(CCSPlayerController player, int amount)
     {
-        var moneyServices = bot.InGameMoneyServices;
+        var moneyServices = player.InGameMoneyServices;
         if (moneyServices is null)
             return;
 
         moneyServices.Account = amount;
-        Utilities.SetStateChanged(bot, "CCSPlayerController", "m_pInGameMoneyServices");
+        Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
+    }
+
+    // Argent infini en practice : après chaque achat du joueur, son argent revient au
+    // plafond du serveur (mp_maxmoney, 60000 dans server-cfg/prac.cfg). Différé d'un tick :
+    // le moteur débite l'achat après l'événement. Le masquage de l'argent pendant une
+    // capture (ReplicateConVar côté client) ne change pas la convar serveur lue ici.
+    private void RegisterInfiniteMoney()
+    {
+        RegisterEventHandler<EventItemPurchase>((e, _) =>
+        {
+            var buyer = e.Userid;
+            if (IsHuman(buyer))
+                Server.NextFrame(() =>
+                {
+                    var max = ConVar.Find("mp_maxmoney")?.GetPrimitiveValue<int>() ?? 16000;
+                    if (buyer!.IsValid)
+                        SetMoney(buyer, max);
+                });
+            return HookResult.Continue;
+        });
     }
 
     private static void FreezeBot(CCSPlayerPawn botPawn)
