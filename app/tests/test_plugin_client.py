@@ -215,3 +215,17 @@ def test_set_hud_status_sends_state_message_and_lineup(stub_server):
         "LineupDetail": "Jumpthrow · clic gauche",
         "Grenade": "smoke",
     }
+
+
+def test_teleport_to_spawn_sends_position_and_reports_spawn_angle(stub_server):
+    stub_server.handler.routes["/teleport/spawn"] = (200, {"success": True, "spawnAngle": True})
+
+    result = plugin_client.teleport_to_spawn(-1656, -1800, -267.2, port=stub_server.server_port)
+
+    assert result == {"success": True, "spawnAngle": True}
+    assert json.loads(stub_server.handler.bodies[-1]) == {"X": -1656, "Y": -1800, "Z": -267.2, "Pitch": 0, "Yaw": 0}
+
+
+def test_teleport_to_spawn_server_unreachable_raises():
+    with pytest.raises(plugin_client.PluginUnavailableError):
+        plugin_client.teleport_to_spawn(0, 0, 0, port=1)

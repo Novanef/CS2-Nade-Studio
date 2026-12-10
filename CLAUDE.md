@@ -39,6 +39,7 @@ HTTP local, port 5050 par défaut (configurable si conflit) :
 
 - `GET /position` → position et angle de vue actuels du joueur
 - `POST /teleport` → déplace le joueur vers une position et un angle donnés
+- `POST /teleport/spawn` → téléporte sur un spawn avec l'angle d'apparition du jeu (entité `info_player_*` la plus proche, `SpawnLocator`) — page Spawns du menu radio (`menu_spawn`, `core/spawns.py`)
 - `GET /status` → carte chargée par le serveur (vérifiée avant une téléportation, et par « Carte du lineup »)
 - `GET /grenades/last-detonation` → dernière détonation de grenade du joueur (point d'impact des lineups, voir `app/core/impact.py`)
 - `/capture/prepare`, `/capture/restore` → masquage HUD/grenades/trajectoires (et du HUD Nade Studio) pendant un screenshot

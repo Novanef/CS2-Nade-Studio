@@ -28,7 +28,7 @@ public class RadioMenu
 
     private static readonly int MapPageCount = (Maps.Length + MapsPerPage - 1) / MapsPerPage;
 
-    private enum Page { Lineups, Menu, Practice, Bots, Maps }
+    private enum Page { Lineups, Menu, Practice, Bots, Maps, Spawns }
 
     private Page _page = Page.Menu;
     private int _mapPage; // 0-based
@@ -39,6 +39,7 @@ public class RadioMenu
         Page.Menu => "MENU",
         Page.Practice => "PRACTICE",
         Page.Bots => "BOTS",
+        Page.Spawns => "SPAWNS",
         _ => $"CARTES {_mapPage + 1} / {MapPageCount}",
     };
 
@@ -59,7 +60,7 @@ public class RadioMenu
             Go(6, "Practice", "practice"),
             Go(7, "Bots", "bots"),
             Go(8, "Cartes", "maps"),
-            Empty(9),
+            Go(9, "Spawns", "spawns"),
         },
         Page.Practice => new[]
         {
@@ -75,6 +76,16 @@ public class RadioMenu
             Chat(6, "Ajouter un bot", ".botadd"),
             Chat(7, "Retirer le plus proche", ".botkick"),
             Chat(8, "Retirer tous les bots", ".botclear"),
+            Go(9, "← Menu", "menu"),
+        },
+        // Téléportation aux spawns (instant lineups) : parcours exécuté par l'app, qui
+        // connaît les spawns de chaque carte et les lineups qui en partent.
+        Page.Spawns => new[]
+        {
+            App(5, "Spawn T suivant", "spawn-t-next"),
+            App(6, "Spawn CT suivant", "spawn-ct-next"),
+            App(7, "Lineup suivant (ce spawn)", "spawn-lineup-next"),
+            App(8, "Spawn précédent", "spawn-previous"),
             Go(9, "← Menu", "menu"),
         },
         _ => MapEntries(),
@@ -132,6 +143,7 @@ public class RadioMenu
             case "menu": _page = Page.Menu; break;
             case "practice": _page = Page.Practice; break;
             case "bots": _page = Page.Bots; break;
+            case "spawns": _page = Page.Spawns; break;
             case "maps": _page = Page.Maps; _mapPage = 0; break;
             case "maps-next": _mapPage = (_mapPage + 1) % MapPageCount; break;
         }

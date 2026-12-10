@@ -189,3 +189,18 @@ def set_hud_status(
         response.raise_for_status()
     except requests.RequestException as exc:
         raise PluginUnavailableError(str(exc)) from exc
+
+
+def teleport_to_spawn(x: float, y: float, z: float, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> dict:
+    """Téléporte sur un spawn avec l'angle d'apparition du jeu, lu par le plugin sur
+    l'entité de spawn la plus proche (sinon l'angle de vue actuel est gardé).
+    Renvoie {"success": joueur trouvé, "spawnAngle": angle du jeu appliqué}."""
+    payload = {"X": x, "Y": y, "Z": z, "Pitch": 0, "Yaw": 0}
+    try:
+        response = requests.post(f"http://localhost:{port}/teleport/spawn", json=payload, timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PluginUnavailableError(str(exc)) from exc
+
+    data = response.json()
+    return {"success": bool(data.get("success")), "spawnAngle": bool(data.get("spawnAngle"))}

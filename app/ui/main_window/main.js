@@ -194,7 +194,19 @@ function refreshServerMapBadge() {
 
 function onServerMapChanged(mapName) {
   state.serverMapName = mapName;
+  followServerMap();
   refreshServerMapBadge();
+}
+
+// La fenêtre suit la carte du serveur (changement de carte en jeu : menu radio, vote,
+// .changelevel…) : même effet que choisir cette carte dans le sélecteur. Rien si le
+// serveur est injoignable ou sur une carte que l'app ne connaît pas.
+function followServerMap() {
+  const mapId = mapIdFromServerMap(state.serverMapName, state.maps);
+  if (!mapId || mapId === state.filters.mapId) return;
+  state.filters.mapId = mapId;
+  document.getElementById("mapSelect").value = mapId;
+  refreshLineups();
 }
 window.onServerMapChanged = onServerMapChanged;
 
@@ -297,6 +309,7 @@ async function initInner() {
 
   if (state.mode === "full") {
     state.serverMapName = await api().get_server_map_name();
+    followServerMap();
     refreshServerMapBadge();
   }
   formMapSelect.addEventListener("change", () => {
@@ -663,6 +676,26 @@ function selectAdjacentLineup(delta) {
   return { id: step.lineupId, spotName: step.spotName };
 }
 window.selectAdjacentLineup = selectAdjacentLineup;
+
+// Page Spawns du menu radio (menu_spawn, main.py) : sélectionne le lineup instant qui part
+// du spawn où le joueur vient d'être téléporté. Synchrone (appelée par evaluate_js).
+// Sans effet si le lineup n'est pas dans la liste affichée (autre camp ou catégorie
+// filtrés) : le HUD en jeu l'affiche quand même.
+function showLineup(lineupId) {
+  const group = visibleInstantGroups().find((g) => g.lineups.some((l) => l.id === lineupId));
+  if (group) {
+    state.selectedInstantSpot = groupKey(group);
+    instantGroupSelectedSpawnId = group.lineups.find((l) => l.id === lineupId).spawnPoint;
+  } else if (visibleLineups().some((l) => l.id === lineupId)) {
+    state.selectedInstantSpot = null;
+    state.selectedLineupId = lineupId;
+  } else {
+    return false;
+  }
+  renderLineups();
+  return true;
+}
+window.showLineup = showLineup;
 
 // Un impact vient d'être ajouté à un lineup de la bibliothèque (test / navigation depuis le menu radio,
 // voir _poll_impact_once dans main.py) — recharge pour l'afficher sur le radar.

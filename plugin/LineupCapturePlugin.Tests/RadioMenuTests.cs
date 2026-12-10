@@ -22,7 +22,7 @@ public class RadioMenuTests
 
         Assert.Equal("MENU", menu.Title);
         Assert.Equal(new[] { 5, 6, 7, 8, 9 }, menu.Entries.Select(e => e.Key));
-        Assert.Equal(new[] { "Lineups", "Practice", "Bots", "Cartes", "" }, Labels(menu));
+        Assert.Equal(new[] { "Lineups", "Practice", "Bots", "Cartes", "Spawns" }, Labels(menu));
     }
 
     [Fact]
@@ -32,6 +32,7 @@ public class RadioMenuTests
         Assert.Equal("PRACTICE", OnPage(6).Title);
         Assert.Equal("BOTS", OnPage(7).Title);
         Assert.Equal("CARTES 1 / 4", OnPage(8).Title);
+        Assert.Equal("SPAWNS", OnPage(9).Title);
     }
 
     [Fact]
@@ -59,7 +60,7 @@ public class RadioMenuTests
     [Fact]
     public void EveryPage_Nine_ReturnsToCentralMenu()
     {
-        foreach (var keys in new[] { new[] { 5 }, new[] { 6 }, new[] { 7 }, new[] { 8 }, new[] { 8, 8 } })
+        foreach (var keys in new[] { new[] { 5 }, new[] { 6 }, new[] { 7 }, new[] { 8 }, new[] { 8, 8 }, new[] { 9 } })
         {
             var menu = OnPage(keys);
 
@@ -70,12 +71,16 @@ public class RadioMenuTests
     }
 
     [Fact]
-    public void CentralMenu_NineDoesNothing()
+    public void Spawns_EntriesAreAppActions()
     {
-        var menu = new RadioMenu();
+        var menu = OnPage(9);
 
-        Assert.Null(menu.Press(9));
-        Assert.Equal("MENU", menu.Title);
+        Assert.Equal(new[] { "Spawn T suivant", "Spawn CT suivant", "Lineup suivant (ce spawn)", "Spawn précédent", "← Menu" }, Labels(menu));
+        Assert.Equal(new MenuEntry(5, "Spawn T suivant", MenuActionKind.App, "spawn-t-next"), menu.Press(5));
+        Assert.Equal("spawn-ct-next", menu.Press(6)!.Value.Argument);
+        Assert.Equal("spawn-lineup-next", menu.Press(7)!.Value.Argument);
+        Assert.Equal("spawn-previous", menu.Press(8)!.Value.Argument);
+        Assert.Equal("SPAWNS", menu.Title);
     }
 
     [Fact]

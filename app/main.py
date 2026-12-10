@@ -21,6 +21,7 @@ from core.capture import CaptureSession, new_lineup_dict, updated_lineup_fields
 from core.impact import ImpactTracker
 from core.models import Lineup
 from core.plugin_client import PluginUnavailableError
+from core.spawns import SpawnCycler, lineups_at_spawn
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parent
@@ -74,6 +75,11 @@ _active_lineup_id: str | None = None
 # pour retaper son nom (voir aussi la commande chat .changelevel côté plugin).
 _pending_map_fix: str | None = None
 
+# Page Spawns du menu radio : spawn courant (camp, spawn, lineup choisi) et rang du lineup
+# parmi ceux du spawn (« 1 / 2 » sur la carte du lineup du HUD), None hors de ce parcours.
+_spawn_cycler = SpawnCycler()
+_spawn_lineup_rank: tuple[int, int] | None = None
+
 
 class Api(BrowseApi):
     def get_mode(self) -> str:
@@ -82,7 +88,9 @@ class Api(BrowseApi):
     def set_active_lineup(self, lineup_id: str | None) -> None:
         """Synchronise le lineup actuellement consulté dans l'UI — « Tester le lineup » (menu_test)
         téléporte vers ce lineup quand aucune capture n'est en cours."""
-        global _active_lineup_id
+        global _active_lineup_id, _spawn_lineup_rank
+        if lineup_id != _active_lineup_id:
+            _spawn_lineup_rank = None  # sélection changée dans l'app : plus le lineup du spawn
         _active_lineup_id = lineup_id
 
     # --- Capture via plugin (Phase 5) ---
@@ -340,7 +348,11 @@ def _hud_lineup() -> hud.LineupSummary:
     if _active_lineup_id is not None:
         lineup = storage.get_lineup(_active_lineup_id)
         if lineup is not None:
-            return hud.lineup_summary(lineup)
+            summary = hud.lineup_summary(lineup)
+            if _spawn_lineup_rank is not None and _spawn_lineup_rank[1] > 1:
+                rank, count = _spawn_lineup_rank
+                summary = summary._replace(throw=f"{summary.throw} · {rank} / {count}")
+            return summary
     return hud.LineupSummary("", "", "")
 
 
@@ -361,6 +373,10 @@ def _poll_menu_actions_loop() -> None:
         "previous": lambda: menu_navigate(-1),
         "next": lambda: menu_navigate(1),
         "fixmap": menu_fix_map,
+        "spawn-t-next": lambda: menu_spawn("spawn-t-next"),
+        "spawn-ct-next": lambda: menu_spawn("spawn-ct-next"),
+        "spawn-lineup-next": lambda: menu_spawn("spawn-lineup-next"),
+        "spawn-previous": lambda: menu_spawn("spawn-previous"),
     })
     while not _stop_polling.is_set():
         try:
@@ -560,8 +576,9 @@ def menu_navigate(delta: int) -> None:
         set_status("error", "Aucun lineup dans la liste")
         return
 
-    global _active_lineup_id
+    global _active_lineup_id, _spawn_lineup_rank
     _active_lineup_id = picked["id"]
+    _spawn_lineup_rank = None
     result = _teleport_to_lineup(picked["id"])
     if result["status"] == "ok":
         _arm_impact_for_lineup(picked["id"])
@@ -600,6 +617,88 @@ def menu_fix_map() -> None:
     set_status("captured", f"Chargement de_{map_id}…")
 
 
+def menu_spawn(action: str) -> None:
+    """Page Spawns du menu radio : spawn T/CT suivant, spawn précédent (camp courant),
+    lineup suivant du spawn courant. Téléporte avec l'angle d'apparition du jeu, retire
+    les bots (comme Api.teleport_to_spawn : un bot sur le spawn ferait atterrir le joueur
+    dessus) et sélectionne dans l'app le lineup instant qui part de ce spawn."""
+    try:
+        server_map = plugin_client.get_map_name() or ""
+    except PluginUnavailableError:
+        set_status("error", "Plugin inaccessible")
+        return
+    map_id = server_map[3:] if server_map.startswith("de_") else server_map
+
+    if action == "spawn-lineup-next":
+        if _spawn_cycler.spawn_id is None:
+            set_status("error", "Choisis d'abord un spawn (5 ou 6)")
+            return
+        at_spawn = lineups_at_spawn(_spawn_cycler.spawn_id, storage.list_lineups(mapId=map_id))
+        _show_spawn_lineup(_spawn_cycler.next_lineup(at_spawn), map_id)
+        return
+
+    if action == "spawn-previous":
+        if _spawn_cycler.side is None:
+            set_status("error", "Choisis d'abord un spawn (5 ou 6)")
+            return
+        side = _spawn_cycler.side
+        spawn = _spawn_cycler.previous_spawn(storage.list_spawnpoints(map_id, side))
+    else:
+        side = "T" if action == "spawn-t-next" else "CT"
+        spawn = _spawn_cycler.next_spawn(side, storage.list_spawnpoints(map_id, side))
+    if spawn is None:
+        set_status("error", f"Aucun spawn {side} connu sur {server_map or '?'}")
+        return
+
+    try:
+        if any(p.get("isBot") for p in plugin_client.get_player_positions()):
+            plugin_client.run_command("bot_kick")
+        result = plugin_client.teleport_to_spawn(spawn.position.x, spawn.position.y, spawn.position.z)
+    except PluginUnavailableError:
+        set_status("error", "Plugin inaccessible")
+        return
+    if not result["success"]:
+        set_status("error", "Aucun joueur trouvé sur le serveur")
+        return
+
+    at_spawn = lineups_at_spawn(spawn.id, storage.list_lineups(mapId=map_id))
+    _show_spawn_lineup(_spawn_cycler.current_lineup(at_spawn), map_id)
+
+
+def _show_spawn_lineup(current: tuple[Lineup, int, int] | None, map_id: str) -> None:
+    """Sélectionne dans l'app le lineup du spawn courant (ou rien) et met à jour le HUD."""
+    global _active_lineup_id, _spawn_lineup_rank
+    rank, count = _spawn_cycler.position(storage.list_spawnpoints(map_id, _spawn_cycler.side)) or (0, 0)
+    status = f"Spawn {_spawn_cycler.side} {rank} / {count}"
+    if current is None:
+        _active_lineup_id = None
+        _spawn_lineup_rank = None
+        set_status("captured", f"{status} · aucun lineup")
+        return
+    lineup, lineup_rank, lineup_count = current
+    _active_lineup_id = lineup.id
+    _spawn_lineup_rank = (lineup_rank, lineup_count)
+    if main_window is not None:
+        try:
+            main_window.evaluate_js(f"window.showLineup && window.showLineup({json.dumps(lineup.id)})")
+        except Exception:
+            pass
+    set_status("captured", status)
+
+
+def _on_server_map_changed(map_name: str | None) -> None:
+    """Carte du serveur changée : nouveau parcours des spawns, et la fenêtre principale
+    suit la carte (badge + filtre de carte, voir onServerMapChanged dans main.js)."""
+    global _spawn_lineup_rank
+    _spawn_cycler.reset()
+    _spawn_lineup_rank = None
+    if main_window is not None:
+        try:
+            main_window.evaluate_js(f"window.onServerMapChanged && window.onServerMapChanged({json.dumps(map_name)})")
+        except Exception:
+            pass
+
+
 def _selected_map_id() -> str | None:
     """Carte choisie dans la fenêtre principale : celle du lineup sélectionné, sinon
     le filtre de carte affiché (cas d'une carte sans aucun lineup)."""
@@ -628,13 +727,7 @@ def _poll_server_map() -> None:
             map_name = None
         if map_name != _server_map_name:
             _server_map_name = map_name
-            if main_window is not None:
-                try:
-                    main_window.evaluate_js(
-                        f"window.onServerMapChanged && window.onServerMapChanged({json.dumps(map_name)})"
-                    )
-                except Exception:
-                    pass
+            _on_server_map_changed(map_name)
 
         _stop_polling.wait(SERVER_POLL_INTERVAL_SECONDS)
 

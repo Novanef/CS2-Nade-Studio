@@ -122,6 +122,15 @@
     return { text: `Serveur : ${serverMapName}`, variant: matchesFilter ? "neutral" : "warn" };
   }
 
+  // Carte de l'app correspondant à la carte du serveur (« de_dust2 » -> « dust2 »), ou
+  // null si le serveur est injoignable ou sur une carte que l'app ne connaît pas — la
+  // fenêtre principale suit alors la carte du serveur (onServerMapChanged dans main.js).
+  function mapIdFromServerMap(serverMapName, maps) {
+    if (!serverMapName || !serverMapName.startsWith("de_")) return null;
+    const id = serverMapName.slice(3);
+    return maps.some((m) => m.id === id) ? id : null;
+  }
+
   // Navigation PgPréc/PgSuiv depuis le jeu (voir selectAdjacentLineup dans main.js et
   // menu_navigate dans main.py) : liste à plat dans l'ordre des puces — chaque
   // lineup standard est un pas, et chaque spawn CAPTURÉ d'un spot instant en est un
@@ -171,6 +180,7 @@
     groupKey,
     clusterByProximity,
     computeServerMapBadge,
+    mapIdFromServerMap,
     buildNavigationSteps,
     adjacentStep,
   };

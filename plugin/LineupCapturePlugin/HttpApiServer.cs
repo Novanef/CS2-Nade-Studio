@@ -96,6 +96,24 @@ public class HttpApiServer
                 await RunOnMainThreadAsync(() => TeleportPlayer(request)).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { success = true }).ConfigureAwait(false);
             }
+            else if (path == "/teleport/spawn" && context.Request.HttpMethod == "POST")
+            {
+                // Téléportation vers un spawn (menu radio, page Spawns) avec l'angle
+                // d'apparition du jeu, lu sur l'entité de spawn la plus proche ; seuls
+                // X/Y/Z de la requête comptent.
+                using var reader = new StreamReader(context.Request.InputStream);
+                var body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                var request = JsonSerializer.Deserialize<TeleportRequest>(body);
+                if (request is null)
+                {
+                    context.Response.StatusCode = 400;
+                    context.Response.Close();
+                    return;
+                }
+
+                var spawnAngle = await RunOnMainThreadAsync(() => TeleportToSpawn(request)).ConfigureAwait(false);
+                await WriteJsonAsync(context, new { success = spawnAngle is not null, spawnAngle = spawnAngle ?? false }).ConfigureAwait(false);
+            }
             else if (path == "/capture/prepare" && context.Request.HttpMethod == "POST")
             {
                 var original = await RunOnMainThreadAsync(PrepareCapture).ConfigureAwait(false);
@@ -310,6 +328,36 @@ public class HttpApiServer
 
         // Voir PlayerTeleport.SetPosAng pour pourquoi setpos/setang plutôt que Teleport().
         PlayerTeleport.SetPosAng(player, request.X, request.Y, request.Z, request.Pitch, request.Yaw);
+    }
+
+    // null : aucun joueur ; true : angle d'apparition trouvé ; false : aucune entité de spawn
+    // assez proche, téléporté en gardant l'angle de vue actuel.
+    private bool? TeleportToSpawn(TeleportRequest request)
+    {
+        var player = Utilities.GetPlayers()
+            .FirstOrDefault(p => p is { IsValid: true, IsBot: false });
+        var pawn = player?.PlayerPawn?.Value;
+        if (player is null || pawn?.EyeAngles is null)
+            return null;
+
+        var spawns = new List<SpawnInfo>();
+        foreach (var entity in Utilities.GetAllEntities())
+        {
+            if (entity.DesignerName != "info_player_terrorist" && entity.DesignerName != "info_player_counterterrorist")
+                continue;
+            var spawnEntity = entity.As<CBaseEntity>();
+            if (spawnEntity?.AbsOrigin is null || spawnEntity.AbsRotation is null)
+                continue;
+            spawns.Add(new SpawnInfo(
+                new Vec3(spawnEntity.AbsOrigin.X, spawnEntity.AbsOrigin.Y, spawnEntity.AbsOrigin.Z),
+                spawnEntity.AbsRotation.Y));
+        }
+
+        var spawn = SpawnLocator.Nearest(spawns, new Vec3(request.X, request.Y, request.Z));
+        var pitch = spawn is null ? pawn.EyeAngles.X : 0f;
+        var yaw = spawn?.Yaw ?? pawn.EyeAngles.Y;
+        PlayerTeleport.SetPosAng(player, request.X, request.Y, request.Z, pitch, yaw);
+        return spawn is not null;
     }
 
     private DetonationResponse GetLastDetonation()

@@ -11,6 +11,7 @@ const {
   groupKey,
   clusterByProximity,
   computeServerMapBadge,
+  mapIdFromServerMap,
   buildNavigationSteps,
   adjacentStep,
 } = require("./logic.js");
@@ -223,3 +224,18 @@ test("adjacentStep : position introuvable → premier pas (suivant) ou dernier (
 test("adjacentStep : liste vide → null", () => {
   assert.equal(adjacentStep([], { lineupId: "a" }, 1), null);
 });
+
+// --- Suivi de la carte du serveur (onServerMapChanged dans main.js) ---
+
+test("mapIdFromServerMap reconnaît une carte de l'app", () => {
+  const maps = [{ id: "mirage" }, { id: "dust2" }];
+  assert.equal(mapIdFromServerMap("de_dust2", maps), "dust2");
+});
+
+test("mapIdFromServerMap ignore une carte inconnue ou un serveur injoignable", () => {
+  const maps = [{ id: "mirage" }];
+  assert.equal(mapIdFromServerMap("de_inconnue", maps), null);
+  assert.equal(mapIdFromServerMap("cs_office", maps), null);
+  assert.equal(mapIdFromServerMap(null, maps), null);
+});
+

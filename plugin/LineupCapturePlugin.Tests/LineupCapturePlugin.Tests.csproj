@@ -23,6 +23,7 @@
     <Compile Include="..\LineupCapturePlugin\ChatText.cs" Link="ChatText.cs" />
     <Compile Include="..\LineupCapturePlugin\RadioMenu.cs" Link="RadioMenu.cs" />
     <Compile Include="..\LineupCapturePlugin\AppActions.cs" Link="AppActions.cs" />
+    <Compile Include="..\LineupCapturePlugin\SpawnLocator.cs" Link="SpawnLocator.cs" />
   </ItemGroup>
 
 </Project>
