@@ -252,13 +252,22 @@ public class LineupCapturePlugin : BasePlugin
         switch (entry?.Kind)
         {
             case MenuActionKind.Chat:
-                RunChatCommand(player, entry.Value.Argument);
+                // Avant la commande : elle peut remplacer ce statut par son propre message
+                // (ex. « Aucun checkpoint »).
                 _hudStatus = $"{entry.Value.Label} ✓";
                 _hudStatusClass = "";
+                RunChatCommand(player, entry.Value.Argument);
                 break;
             case MenuActionKind.App:
                 // Exécutée par l'app, qui sonde GET /menu/actions et renvoie son état
                 // (POST /hud/status → OnAppStatus). Sans app lancée, rien ne répond.
+                if (!_appActions.IsAppConnected(AppActionQueue.NowSeconds()))
+                {
+                    // Personne pour l'exécuter : le dire plutôt que d'attendre en vain.
+                    _hudStatus = "App Nade Studio non lancée";
+                    _hudStatusClass = "Error";
+                    break;
+                }
                 _appActions.Enqueue(entry.Value.Argument);
                 _hudStatus = $"{entry.Value.Label}…";
                 _hudStatusClass = "Info";
@@ -346,6 +355,18 @@ public class LineupCapturePlugin : BasePlugin
             case ".help":
                 foreach (var (command, description) in ChatHelp.Commands)
                     player.PrintToChat($" {ChatColors.Magenta}{command}{ChatColors.Default} : {description}");
+                return HookResult.Handled;
+
+            case ".cp":
+                SaveCheckpoint(player);
+                return HookResult.Handled;
+
+            case ".tp":
+                GoToCheckpoint(player);
+                return HookResult.Handled;
+
+            case ".noclip":
+                ToggleNoclip(player);
                 return HookResult.Handled;
 
             case ".last":
@@ -689,6 +710,55 @@ public class LineupCapturePlugin : BasePlugin
     // écrite à la main par paire connue.
     private static string GetSpawnDesignerName(CBasePlayerWeapon weapon)
         => weapon.GetVData<CCSWeaponBaseVData>()?.Name ?? weapon.DesignerName;
+
+    // --- Page Mouvement : entraînement aux sauts et mouvements difficiles ---
+
+    // Checkpoint du joueur (un seul joueur humain supposé, voir CLAUDE.md).
+    private LastThrow? _checkpoint;
+
+    private void SaveCheckpoint(CCSPlayerController player)
+    {
+        var pawn = player.PlayerPawn.Value;
+        if (pawn?.AbsOrigin is null || pawn.EyeAngles is null)
+            return;
+        _checkpoint = new LastThrow(ToVec3(pawn.AbsOrigin), pawn.EyeAngles.X, pawn.EyeAngles.Y);
+        player.PrintToChat(ChatPrefix + "Checkpoint placé.");
+    }
+
+    private void GoToCheckpoint(CCSPlayerController player)
+    {
+        var pawn = player.PlayerPawn.Value;
+        if (_checkpoint is not { } cp)
+        {
+            _hudStatus = "Aucun checkpoint : place-en un (5)";
+            _hudStatusClass = "Error";
+            player.PrintToChat(ChatPrefix + "Aucun checkpoint.");
+            return;
+        }
+        if (pawn is null)
+            return;
+        // Vitesse remise à zéro (on repart à l'arrêt), sans passer d'angle à Teleport()
+        // qui penche le corps (voir PlayerTeleport.SetPosAng).
+        pawn.Teleport(null, null, new Vector(0, 0, 0));
+        PlayerTeleport.SetPosAng(player, cp.Position.X, cp.Position.Y, cp.Position.Z, cp.Pitch, cp.Yaw);
+    }
+
+    private void ToggleNoclip(CCSPlayerController player)
+    {
+        // `noclip` bascule le mode (sv_cheats 1, comme setpos) ; l'état réel est relu au
+        // tick suivant pour le HUD.
+        player.ExecuteClientCommandFromServer("noclip");
+        Server.NextFrame(() =>
+        {
+            var pawn = player.PlayerPawn.Value;
+            if (!player.IsValid || pawn is null)
+                return;
+            var on = pawn.MoveType == MoveType_t.MOVETYPE_NOCLIP;
+            _hudStatus = on ? "Noclip activé" : "Noclip désactivé";
+            _hudStatusClass = on ? "Info" : "";
+            RefreshHud(player);
+        });
+    }
 
     private static void SetMoney(CCSPlayerController player, int amount)
     {

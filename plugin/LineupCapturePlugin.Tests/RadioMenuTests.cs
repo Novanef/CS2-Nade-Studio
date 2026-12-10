@@ -16,13 +16,22 @@ public class RadioMenuTests
     private static string[] Labels(RadioMenu menu) => menu.Entries.Select(e => e.Label).ToArray();
 
     [Fact]
-    public void StartsOnCentralMenu()
+    public void StartsOnCentralMenuPageOne()
     {
         var menu = new RadioMenu();
 
-        Assert.Equal("MENU", menu.Title);
+        Assert.Equal("MENU 1 / 2", menu.Title);
         Assert.Equal(new[] { 5, 6, 7, 8, 9 }, menu.Entries.Select(e => e.Key));
-        Assert.Equal(new[] { "Lineups", "Practice", "Bots", "Cartes", "Spawns" }, Labels(menu));
+        Assert.Equal(new[] { "Lineups", "Practice", "Bots", "Mouvement", "Plus…" }, Labels(menu));
+    }
+
+    [Fact]
+    public void CentralMenuPageTwo_MapsAndSpawns()
+    {
+        var menu = OnPage(9);
+
+        Assert.Equal("MENU 2 / 2", menu.Title);
+        Assert.Equal(new[] { "Cartes", "Spawns", "", "", "← Menu" }, Labels(menu));
     }
 
     [Fact]
@@ -31,8 +40,9 @@ public class RadioMenuTests
         Assert.Equal("LINEUPS", OnPage(5).Title);
         Assert.Equal("PRACTICE", OnPage(6).Title);
         Assert.Equal("BOTS", OnPage(7).Title);
-        Assert.Equal("CARTES 1 / 4", OnPage(8).Title);
-        Assert.Equal("SPAWNS", OnPage(9).Title);
+        Assert.Equal("MOUVEMENT", OnPage(8).Title);
+        Assert.Equal("CARTES 1 / 4", OnPage(9, 5).Title);
+        Assert.Equal("SPAWNS", OnPage(9, 6).Title);
     }
 
     [Fact]
@@ -58,22 +68,35 @@ public class RadioMenuTests
     }
 
     [Fact]
-    public void EveryPage_Nine_ReturnsToCentralMenu()
+    public void PagesOfMenuOne_Nine_ReturnToMenuOne()
     {
-        foreach (var keys in new[] { new[] { 5 }, new[] { 6 }, new[] { 7 }, new[] { 8 }, new[] { 8, 8 }, new[] { 9 } })
+        foreach (var keys in new[] { new[] { 5 }, new[] { 6 }, new[] { 7 }, new[] { 8 }, new[] { 9 } })
         {
             var menu = OnPage(keys);
 
             menu.Press(9);
 
-            Assert.Equal("MENU", menu.Title);
+            Assert.Equal("MENU 1 / 2", menu.Title);
+        }
+    }
+
+    [Fact]
+    public void PagesOfMenuTwo_Nine_ReturnToMenuTwo()
+    {
+        foreach (var keys in new[] { new[] { 9, 5 }, new[] { 9, 5, 8 }, new[] { 9, 6 } })
+        {
+            var menu = OnPage(keys);
+
+            menu.Press(9);
+
+            Assert.Equal("MENU 2 / 2", menu.Title);
         }
     }
 
     [Fact]
     public void Spawns_EntriesAreAppActions()
     {
-        var menu = OnPage(9);
+        var menu = OnPage(9, 6);
 
         Assert.Equal(new[] { "Spawn T suivant", "Spawn CT suivant", "Lineup suivant (ce spawn)", "Spawn précédent", "← Menu" }, Labels(menu));
         Assert.Equal(new MenuEntry(5, "Spawn T suivant", MenuActionKind.App, "spawn-t-next"), menu.Press(5));
@@ -84,7 +107,7 @@ public class RadioMenuTests
     }
 
     [Fact]
-    public void Practice_EntriesAreChatAndAppCommands()
+    public void Practice_EntriesAreChatCommands()
     {
         var menu = OnPage(6);
 
@@ -92,8 +115,20 @@ public class RadioMenuTests
         Assert.Equal(new MenuEntry(5, "Relancer la grenade", MenuActionKind.Chat, ".rethrow"), menu.Press(5));
         Assert.Equal(new MenuEntry(6, "Dernier lancer", MenuActionKind.Chat, ".last"), menu.Press(6));
         Assert.Equal(new MenuEntry(7, "Effacer les grenades", MenuActionKind.Chat, ".clearnades"), menu.Press(7));
-        Assert.Equal(new MenuEntry(8, "Carte du lineup", MenuActionKind.App, "fixmap"), menu.Press(8));
+        Assert.Equal(MenuActionKind.None, menu.Entries[3].Kind); // « Carte du lineup » retirée
         Assert.Equal("PRACTICE", menu.Title);
+    }
+
+    [Fact]
+    public void Movement_CheckpointAndNoclip()
+    {
+        var menu = OnPage(8);
+
+        Assert.Equal(new[] { "Placer un checkpoint", "Aller au checkpoint", "Noclip", "", "← Menu" }, Labels(menu));
+        Assert.Equal(new MenuEntry(5, "Placer un checkpoint", MenuActionKind.Chat, ".cp"), menu.Press(5));
+        Assert.Equal(new MenuEntry(6, "Aller au checkpoint", MenuActionKind.Chat, ".tp"), menu.Press(6));
+        Assert.Equal(new MenuEntry(7, "Noclip", MenuActionKind.Chat, ".noclip"), menu.Press(7));
+        Assert.Equal("MOUVEMENT", menu.Title);
     }
 
     [Fact]
@@ -112,7 +147,7 @@ public class RadioMenuTests
     [Fact]
     public void Maps_ThreeMapsPerPage_EightCyclesThroughFourPages()
     {
-        var menu = OnPage(8);
+        var menu = OnPage(9, 5);
         var seen = new List<string>();
 
         for (var page = 1; page <= 4; page++)
@@ -132,7 +167,7 @@ public class RadioMenuTests
     [Fact]
     public void Maps_EntryLabel_IsMapName()
     {
-        var menu = OnPage(8);
+        var menu = OnPage(9, 5);
 
         Assert.Equal(new MenuEntry(5, "de_dust2", MenuActionKind.Chat, ".changelevel de_dust2"), menu.Entries[0]);
         Assert.Equal("Cartes suivantes", menu.Entries[3].Label);
@@ -141,7 +176,7 @@ public class RadioMenuTests
     [Fact]
     public void EmptyEntry_DoesNothing()
     {
-        var menu = OnPage(8, 8, 8, 8); // dernière page des cartes : de_overpass seul
+        var menu = OnPage(9, 5, 8, 8, 8); // dernière page des cartes : de_overpass seul
 
         Assert.Equal("CARTES 4 / 4", menu.Title);
         Assert.Equal(MenuActionKind.None, menu.Entries[1].Kind);
@@ -156,17 +191,17 @@ public class RadioMenuTests
 
         Assert.Null(menu.Press(4));
         Assert.Null(menu.Press(0));
-        Assert.Equal("MENU", menu.Title);
+        Assert.Equal("MENU 1 / 2", menu.Title);
     }
 
     [Fact]
     public void Reset_ReturnsHome()
     {
-        var menu = OnPage(8, 8);
+        var menu = OnPage(9, 5, 8);
 
         menu.Reset();
 
-        Assert.Equal("MENU", menu.Title);
+        Assert.Equal("MENU 1 / 2", menu.Title);
     }
 
     [Theory]

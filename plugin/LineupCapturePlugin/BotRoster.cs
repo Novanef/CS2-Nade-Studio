@@ -52,6 +52,9 @@ public static class ChatHelp
         (".botadd", "place un bot de plus sur toi (sans déplacer les autres)"),
         (".botkick", "retire le bot le plus proche"),
         (".botclear", "retire tous les bots"),
+        (".cp", "place un checkpoint (position et angle)"),
+        (".tp", "retour au checkpoint"),
+        (".noclip", "active ou désactive le noclip"),
         (".changelevel <map>", "change de carte"),
     };
 }

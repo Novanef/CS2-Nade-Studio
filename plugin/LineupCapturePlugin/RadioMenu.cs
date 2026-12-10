@@ -28,7 +28,7 @@ public class RadioMenu
 
     private static readonly int MapPageCount = (Maps.Length + MapsPerPage - 1) / MapsPerPage;
 
-    private enum Page { Lineups, Menu, Practice, Bots, Maps, Spawns }
+    private enum Page { Menu, Menu2, Lineups, Practice, Bots, Movement, Maps, Spawns }
 
     private Page _page = Page.Menu;
     private int _mapPage; // 0-based
@@ -36,7 +36,9 @@ public class RadioMenu
     public string Title => _page switch
     {
         Page.Lineups => "LINEUPS",
-        Page.Menu => "MENU",
+        Page.Menu => "MENU 1 / 2",
+        Page.Menu2 => "MENU 2 / 2",
+        Page.Movement => "MOUVEMENT",
         Page.Practice => "PRACTICE",
         Page.Bots => "BOTS",
         Page.Spawns => "SPAWNS",
@@ -53,21 +55,30 @@ public class RadioMenu
             App(8, "Lineup suivant", "next"),
             Go(9, "← Menu", "menu"),
         },
-        // Menu central (accueil) : accès à chaque page ; chaque page y revient par 9.
+        // Menu central (accueil) sur deux pages : chaque page y revient par 9, sur la page
+        // du menu central d'où elle s'ouvre.
         Page.Menu => new[]
         {
             Go(5, "Lineups", "lineups"),
             Go(6, "Practice", "practice"),
             Go(7, "Bots", "bots"),
-            Go(8, "Cartes", "maps"),
-            Go(9, "Spawns", "spawns"),
+            Go(8, "Mouvement", "movement"),
+            Go(9, "Plus…", "menu2"),
+        },
+        Page.Menu2 => new[]
+        {
+            Go(5, "Cartes", "maps"),
+            Go(6, "Spawns", "spawns"),
+            Empty(7),
+            Empty(8),
+            Go(9, "← Menu", "menu"),
         },
         Page.Practice => new[]
         {
             Chat(5, "Relancer la grenade", ".rethrow"),
             Chat(6, "Dernier lancer", ".last"),
             Chat(7, "Effacer les grenades", ".clearnades"),
-            App(8, "Carte du lineup", "fixmap"),
+            Empty(8),
             Go(9, "← Menu", "menu"),
         },
         Page.Bots => new[]
@@ -78,6 +89,15 @@ public class RadioMenu
             Chat(8, "Retirer tous les bots", ".botclear"),
             Go(9, "← Menu", "menu"),
         },
+        // Entraînement aux sauts et mouvements : checkpoint (position, angle) et noclip.
+        Page.Movement => new[]
+        {
+            Chat(5, "Placer un checkpoint", ".cp"),
+            Chat(6, "Aller au checkpoint", ".tp"),
+            Chat(7, "Noclip", ".noclip"),
+            Empty(8),
+            Go(9, "← Menu", "menu"),
+        },
         // Téléportation aux spawns (instant lineups) : parcours exécuté par l'app, qui
         // connaît les spawns de chaque carte et les lineups qui en partent.
         Page.Spawns => new[]
@@ -86,7 +106,7 @@ public class RadioMenu
             App(6, "Spawn CT suivant", "spawn-ct-next"),
             App(7, "Lineup suivant (ce spawn)", "spawn-lineup-next"),
             App(8, "Spawn précédent", "spawn-previous"),
-            Go(9, "← Menu", "menu"),
+            Go(9, "← Menu", "menu2"),
         },
         _ => MapEntries(),
     };
@@ -141,6 +161,8 @@ public class RadioMenu
         {
             case "lineups": _page = Page.Lineups; break;
             case "menu": _page = Page.Menu; break;
+            case "menu2": _page = Page.Menu2; break;
+            case "movement": _page = Page.Movement; break;
             case "practice": _page = Page.Practice; break;
             case "bots": _page = Page.Bots; break;
             case "spawns": _page = Page.Spawns; break;
@@ -160,7 +182,7 @@ public class RadioMenu
                 : Empty(FirstKey + i);
         }
         entries[3] = Go(8, "Cartes suivantes", "maps-next");
-        entries[4] = Go(9, "← Menu", "menu");
+        entries[4] = Go(9, "← Menu", "menu2");
         return entries;
     }
 

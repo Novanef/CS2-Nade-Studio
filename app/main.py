@@ -70,11 +70,6 @@ _server_map_name: str | None = None
 # lineup quand aucune capture n'est en cours.
 _active_lineup_id: str | None = None
 
-# mapId attendu par le dernier mismatch de map détecté dans _teleport_to_lineup —
-# permet à « Carte du lineup » (menu_fix_map) de changer la map sans repasser par le clavier
-# pour retaper son nom (voir aussi la commande chat .changelevel côté plugin).
-_pending_map_fix: str | None = None
-
 # Page Spawns du menu radio : spawn courant (camp, spawn, lineup choisi) et rang du lineup
 # parmi ceux du spawn (« 1 / 2 » sur la carte du lineup du HUD), None hors de ce parcours.
 _spawn_cycler = SpawnCycler()
@@ -372,7 +367,6 @@ def _poll_menu_actions_loop() -> None:
         "test": menu_test,
         "previous": lambda: menu_navigate(-1),
         "next": lambda: menu_navigate(1),
-        "fixmap": menu_fix_map,
         "spawn-t-next": lambda: menu_spawn("spawn-t-next"),
         "spawn-ct-next": lambda: menu_spawn("spawn-ct-next"),
         "spawn-lineup-next": lambda: menu_spawn("spawn-lineup-next"),
@@ -503,13 +497,10 @@ def _teleport_to_lineup(lineup_id: str) -> dict:
         server_map = plugin_client.get_map_name()
     except PluginUnavailableError:
         return {"status": "error", "message": "Plugin inaccessible."}
-    global _pending_map_fix
     expected_map = f"de_{lineup.mapId}"
     if server_map != expected_map:
-        _pending_map_fix = lineup.mapId
-        # Message affiché sur la ligne d'état du HUD en jeu —
-        # doit rester court (largeur du panneau).
-        # Correction : « Carte du lineup » (page Practice du menu) ou .changelevel.
+        # Message affiché sur la ligne d'état du HUD en jeu — doit rester court (largeur
+        # du panneau). Correction : page Cartes du menu radio (Plus… → Cartes).
         return {
             "status": "error",
             "message": f"Mauvaise map ({server_map or '?'})",
@@ -529,8 +520,6 @@ def _teleport_to_lineup(lineup_id: str) -> dict:
         pitch=wp.viewAngle.pitch,
         yaw=wp.viewAngle.yaw,
     )
-    if ok:
-        _pending_map_fix = None
     return {"status": "ok" if ok else "error"}
 
 
@@ -585,36 +574,6 @@ def menu_navigate(delta: int) -> None:
         set_status("captured", picked.get("spotName") or "Téléporté au lineup")
     else:
         set_status("error", result.get("message", "Erreur"))
-
-
-def menu_fix_map() -> None:
-    """Carte du lineup (menu radio, page Practice) — bascule le serveur sur la carte voulue dans l'app, sans ouvrir le chat
-    (voir aussi la commande .changelevel côté plugin, pour une map arbitraire) :
-    la map attendue par le dernier mismatch détecté par _teleport_to_lineup en
-    priorité, sinon celle du lineup sélectionné, sinon la carte affichée."""
-    global _pending_map_fix
-    map_id = _pending_map_fix or _selected_map_id()
-    if map_id is None:
-        set_status("error", "Aucune carte sélectionnée")
-        return
-
-    try:
-        current_map = plugin_client.get_map_name()
-    except PluginUnavailableError:
-        current_map = None  # vérification facultative : on tente quand même le changement
-    if current_map == f"de_{map_id}":
-        _pending_map_fix = None
-        set_status("captured", f"Déjà sur de_{map_id}")
-        return
-
-    try:
-        plugin_client.change_map(map_id)
-    except PluginUnavailableError:
-        set_status("error", "Plugin inaccessible")
-        return
-
-    _pending_map_fix = None
-    set_status("captured", f"Chargement de_{map_id}…")
 
 
 def menu_spawn(action: str) -> None:
@@ -697,21 +656,6 @@ def _on_server_map_changed(map_name: str | None) -> None:
             main_window.evaluate_js(f"window.onServerMapChanged && window.onServerMapChanged({json.dumps(map_name)})")
         except Exception:
             pass
-
-
-def _selected_map_id() -> str | None:
-    """Carte choisie dans la fenêtre principale : celle du lineup sélectionné, sinon
-    le filtre de carte affiché (cas d'une carte sans aucun lineup)."""
-    if _active_lineup_id is not None:
-        lineup = storage.get_lineup(_active_lineup_id)
-        if lineup is not None:
-            return lineup.mapId
-    if main_window is None:
-        return None
-    try:
-        return main_window.evaluate_js("state.filters.mapId") or None
-    except Exception:
-        return None
 
 
 def _poll_server_map() -> None:

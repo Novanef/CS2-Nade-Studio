@@ -141,6 +141,7 @@ public class HttpApiServer
                 // (capture, test, lineups…), après le numéro `after` déjà traité. File
                 // thread-safe, pas d'entité lue : pas besoin du thread principal.
                 long.TryParse(context.Request.QueryString["after"], out var after);
+                _appActions.MarkPolled(AppActionQueue.NowSeconds());
                 var actions = _appActions.Since(after).Select(a => new { seq = a.Seq, action = a.Action });
                 await WriteJsonAsync(context, new { last = _appActions.Last, actions }).ConfigureAwait(false);
             }

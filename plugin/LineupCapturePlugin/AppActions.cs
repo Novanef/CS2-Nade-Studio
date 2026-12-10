@@ -23,6 +23,25 @@ public class AppActionQueue
         get { lock (_lock) return _last; }
     }
 
+    // L'app sonde la file toutes les ~150 ms (GET /menu/actions) : sans nouvelles depuis
+    // plus de 2 s, elle est considérée fermée et une action qui lui est destinée est
+    // signalée sur le HUD au lieu d'attendre. `now` en secondes, même horloge partout.
+    public const double AppTimeoutSeconds = 2.0;
+
+    // Horloge commune au thread HTTP (MarkPolled) et au thread du jeu (IsAppConnected).
+    public static double NowSeconds() => Environment.TickCount64 / 1000.0;
+    private double? _lastPolled;
+
+    public void MarkPolled(double now)
+    {
+        lock (_lock) _lastPolled = now;
+    }
+
+    public bool IsAppConnected(double now)
+    {
+        lock (_lock) return _lastPolled is { } polled && now - polled <= AppTimeoutSeconds;
+    }
+
     public long Enqueue(string action)
     {
         lock (_lock)

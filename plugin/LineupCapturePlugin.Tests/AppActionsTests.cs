@@ -76,4 +76,32 @@ public class AppActionsTests
     {
         Assert.Equal(expected, AppStatus.GrenadeClass(type));
     }
+
+    [Fact]
+    public void AppNeverPolled_IsNotConnected()
+    {
+        var queue = new AppActionQueue();
+
+        Assert.False(queue.IsAppConnected(now: 100));
+    }
+
+    [Fact]
+    public void AppPolledRecently_IsConnected()
+    {
+        var queue = new AppActionQueue();
+
+        queue.MarkPolled(now: 100);
+
+        Assert.True(queue.IsAppConnected(now: 100 + AppActionQueue.AppTimeoutSeconds - 0.1));
+    }
+
+    [Fact]
+    public void AppSilentTooLong_IsNotConnected()
+    {
+        var queue = new AppActionQueue();
+
+        queue.MarkPolled(now: 100);
+
+        Assert.False(queue.IsAppConnected(now: 100 + AppActionQueue.AppTimeoutSeconds + 0.1));
+    }
 }

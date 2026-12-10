@@ -104,7 +104,7 @@ public class BotRosterTests
         var commands = ChatHelp.Commands.Select(c => c.Command).ToList();
 
         Assert.Equal(
-            new[] { ".help", ".rethrow", ".last", ".clearnades", ".botplace", ".botadd", ".botkick", ".botclear", ".changelevel <map>" },
+            new[] { ".help", ".rethrow", ".last", ".clearnades", ".botplace", ".botadd", ".botkick", ".botclear", ".cp", ".tp", ".noclip", ".changelevel <map>" },
             commands);
         Assert.All(ChatHelp.Commands, c => Assert.False(string.IsNullOrWhiteSpace(c.Description)));
     }

@@ -479,9 +479,8 @@ def test_get_server_map_name_plugin_unavailable(api, monkeypatch):
     assert api.get_server_map_name() is None
 
 
-# --- _teleport_to_lineup / menu_fix_map : correction du mismatch en jeu (« Carte du lineup »),
-# voir « Tester le lineup » (menu_test) qui appelle _teleport_to_lineup pendant que CS2
-# a le focus, sans clic possible sur l'overlay ---
+# --- _teleport_to_lineup : vérification de la carte avant téléportation, voir « Tester le
+# lineup » (menu_test) qui l'appelle pendant que CS2 a le focus ---
 
 
 def make_lineup_with_throw(**overrides):
@@ -512,19 +511,16 @@ def make_lineup_with_throw(**overrides):
     return Lineup(**defaults)
 
 
-def test_teleport_to_lineup_wrong_map_sets_pending_fix(isolated_storage, stub_plugin, monkeypatch):
-    monkeypatch.setattr(main, "_pending_map_fix", None)
+def test_teleport_to_lineup_wrong_map_reports_error(isolated_storage, stub_plugin):
     stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_mirage"})
     storage.add_lineup(make_lineup_with_throw())
 
     result = main._teleport_to_lineup("l1")
 
-    assert result["status"] == "error"
-    assert main._pending_map_fix == "dust2"
+    assert result == {"status": "error", "message": "Mauvaise map (de_mirage)"}
 
 
-def test_teleport_to_lineup_success_clears_pending_fix(isolated_storage, stub_plugin, monkeypatch):
-    monkeypatch.setattr(main, "_pending_map_fix", "dust2")
+def test_teleport_to_lineup_success(isolated_storage, stub_plugin):
     stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_dust2"})
     stub_plugin.handler.routes["/debug/player_positions"] = (200, {"positions": []})
     stub_plugin.handler.routes["/teleport"] = (200, {"success": True})
@@ -533,47 +529,6 @@ def test_teleport_to_lineup_success_clears_pending_fix(isolated_storage, stub_pl
     result = main._teleport_to_lineup("l1")
 
     assert result["status"] == "ok"
-    assert main._pending_map_fix is None
-
-
-def test_menu_fix_map_no_pending_fix(monkeypatch):
-    monkeypatch.setattr(main, "_pending_map_fix", None)
-    messages = []
-    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
-
-    main.menu_fix_map()
-
-    assert messages[-1][0] == "error"
-
-
-def test_menu_fix_map_triggers_change_map(stub_plugin, monkeypatch):
-    monkeypatch.setattr(main, "_pending_map_fix", "dust2")
-    stub_plugin.handler.routes["/debug/cmd"] = (200, {})
-    messages = []
-    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
-
-    main.menu_fix_map()
-
-    assert main._pending_map_fix is None
-    assert "dust2" in messages[-1][1]
-
-
-def test_menu_fix_map_plugin_unavailable(monkeypatch):
-    monkeypatch.setattr(main, "_pending_map_fix", "dust2")
-
-    def raise_unavailable(*args, **kwargs):
-        raise plugin_client.PluginUnavailableError("down")
-
-    monkeypatch.setattr(main.plugin_client, "change_map", raise_unavailable)
-    # Sans ça, get_map_name interroge le vrai plugin sur le port 5050 : si un serveur
-    # tourne déjà sur dust2, la touche répond « Déjà sur de_dust2 » et le test échoue.
-    monkeypatch.setattr(main.plugin_client, "get_map_name", raise_unavailable)
-    messages = []
-    monkeypatch.setattr(main, "set_status", lambda state, message="": messages.append((state, message)))
-
-    main.menu_fix_map()
-
-    assert messages[-1][0] == "error"
 
 
 def test_toggle_hud_hides_then_shows(api, stub_plugin, monkeypatch):
