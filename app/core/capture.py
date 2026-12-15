@@ -384,6 +384,7 @@ class CaptureSession:
             pitch=wp.viewAngle.pitch,
             yaw=wp.viewAngle.yaw,
         )
+        try_equip_grenade(self.draft.grenadeType, self.draft.side)
         return {"status": "teleported"}
 
     def _take_screenshot(self) -> tuple[str | None, str | None]:
@@ -489,3 +490,12 @@ def updated_lineup_fields(draft: CaptureDraft) -> dict:
         "landingPosition": draft.landingPosition,
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def try_equip_grenade(grenade: str, side: str) -> None:
+    """Grenade du lineup en main après une téléportation : un plus, jamais une erreur
+    (plugin d'une ancienne version sans /equip, joueur mort...)."""
+    try:
+        plugin_client.equip_grenade(grenade, side)
+    except plugin_client.PluginUnavailableError:
+        pass

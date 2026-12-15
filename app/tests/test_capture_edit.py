@@ -331,3 +331,16 @@ def test_start_drops_landing_position_on_map_change():
     draft = session.start(mapId="dust2", side="T", grenadeType="smoke", spotName="")
 
     assert draft.landingPosition is None
+
+
+def test_test_now_teleports_with_draft_grenade_in_hand(monkeypatch):
+    from core import plugin_client
+    calls = []
+    monkeypatch.setattr(plugin_client, "teleport", lambda **kw: calls.append(("teleport", kw["x"])) or True)
+    monkeypatch.setattr(plugin_client, "equip_grenade", lambda grenade, side, *a, **k: calls.append(("equip", grenade, side)) or True)
+    session = CaptureSession()
+    session.start(mapId="mirage", side="CT", grenadeType="flash", spotName="")
+    session.draft.waypoint = make_waypoint()
+
+    assert session.test_now() == {"status": "teleported"}
+    assert calls == [("teleport", 1), ("equip", "flash", "CT")]

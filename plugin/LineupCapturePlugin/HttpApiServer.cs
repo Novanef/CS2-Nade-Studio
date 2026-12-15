@@ -114,6 +114,23 @@ public class HttpApiServer
                 var spawnAngle = await RunOnMainThreadAsync(() => TeleportToSpawn(request)).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { success = spawnAngle is not null, spawnAngle = spawnAngle ?? false }).ConfigureAwait(false);
             }
+            else if (path == "/equip" && context.Request.HttpMethod == "POST")
+            {
+                // Grenade du lineup en main après une téléportation (donnée au joueur
+                // s'il ne l'a pas).
+                using var reader = new StreamReader(context.Request.InputStream);
+                var body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                var request = JsonSerializer.Deserialize<EquipRequest>(body);
+                if (request is null)
+                {
+                    context.Response.StatusCode = 400;
+                    context.Response.Close();
+                    return;
+                }
+
+                var equipped = await EquipGrenadeAsync(request.Grenade, request.Side).ConfigureAwait(false);
+                await WriteJsonAsync(context, new { success = equipped }).ConfigureAwait(false);
+            }
             else if (path == "/capture/prepare" && context.Request.HttpMethod == "POST")
             {
                 var original = await RunOnMainThreadAsync(PrepareCapture).ConfigureAwait(false);
@@ -219,6 +236,37 @@ public class HttpApiServer
                 var cmd = context.Request.QueryString["cmd"] ?? "";
                 await RunOnMainThreadAsync(() => Server.ExecuteCommand(cmd)).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { executed = cmd }).ConfigureAwait(false);
+            }
+            else if (path == "/debug/clientcmd" && context.Request.HttpMethod == "POST")
+            {
+                // Diagnostic — commande exécutée pour le joueur humain : mode=client
+                // (ExecuteClientCommand, envoyée à sa console) ou server
+                // (ExecuteClientCommandFromServer, comme s'il l'envoyait au serveur).
+                var cmd = context.Request.QueryString["cmd"] ?? "";
+                var mode = context.Request.QueryString["mode"] ?? "client";
+                await RunOnMainThreadAsync(() =>
+                {
+                    var player = Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: false });
+                    if (player is null) return;
+                    if (mode == "server") player.ExecuteClientCommandFromServer(cmd);
+                    else player.ExecuteClientCommand(cmd);
+                }).ConfigureAwait(false);
+                await WriteJsonAsync(context, new { executed = cmd, mode }).ConfigureAwait(false);
+            }
+            else if (path == "/debug/weapons" && context.Request.HttpMethod == "GET")
+            {
+                // Diagnostic — arme active et armes portées par le joueur humain.
+                var weapons = await RunOnMainThreadAsync(() =>
+                {
+                    var pawn = Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: false })?.PlayerPawn?.Value;
+                    var services = pawn?.WeaponServices;
+                    return new
+                    {
+                        active = services?.ActiveWeapon.Value?.DesignerName,
+                        owned = services?.MyWeapons.Select(h => h.Value?.DesignerName).ToList(),
+                    };
+                }).ConfigureAwait(false);
+                await WriteJsonAsync(context, weapons).ConfigureAwait(false);
             }
             else if (path == "/capture/check" && context.Request.HttpMethod == "GET")
             {
@@ -330,6 +378,78 @@ public class HttpApiServer
         // Voir PlayerTeleport.SetPosAng pour pourquoi setpos/setang plutôt que Teleport().
         PlayerTeleport.SetPosAng(player, request.X, request.Y, request.Z, request.Pitch, request.Yaw);
     }
+
+    // Le serveur ne peut pas choisir l'arme du joueur par `use weapon_xxx` (sans effet,
+    // qu'elle passe par ExecuteClientCommand ou ExecuteClientCommandFromServer), et forcer
+    // m_hActiveWeapon côté serveur affiche la grenade avec un bug visuel. `slotN` envoyé à
+    // la console du joueur (ExecuteClientCommand) marche, et `slot4` fait défiler les
+    // grenades portées : on l'envoie jusqu'à tomber sur la bonne (testé en jeu).
+    private const int MaxGrenadeCycles = 6;
+    private const int GrenadeCycleDelayMs = 200;
+
+    private async Task<bool> EquipGrenadeAsync(string grenade, string? side)
+    {
+        var wanted = await RunOnMainThreadAsync(() => GiveGrenadeIfMissing(grenade, side)).ConfigureAwait(false);
+        if (wanted is null)
+            return false;
+
+        for (var attempt = 0; attempt <= MaxGrenadeCycles; attempt++)
+        {
+            var holding = await RunOnMainThreadAsync(() =>
+            {
+                var player = HumanPlayer();
+                var active = player?.PlayerPawn?.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName;
+                if (active == wanted)
+                    return true;
+                if (attempt < MaxGrenadeCycles)
+                    player?.ExecuteClientCommand("slot4");
+                return false;
+            }).ConfigureAwait(false);
+            if (holding)
+                return true;
+            await Task.Delay(GrenadeCycleDelayMs).ConfigureAwait(false);
+        }
+        return false;
+    }
+
+    // Nom de l'arme à mettre en main, donnée au joueur s'il ne l'a pas (voir
+    // GrenadeWeapon.PlanEquip) ; null sans joueur vivant ou pour un type inconnu.
+    private static string? GiveGrenadeIfMissing(string grenade, string? side)
+    {
+        var player = HumanPlayer();
+        var pawn = player?.PlayerPawn?.Value;
+        if (player is null || pawn is null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE)
+            return null;
+
+        var isCt = side is null ? player.Team == CsTeam.CounterTerrorist : side == "CT";
+        var wanted = GrenadeWeapon.DesignerName(grenade, isCt);
+        if (wanted is null)
+            return null;
+
+        var owned = pawn.WeaponServices?.MyWeapons
+            .Select(handle => handle.Value?.DesignerName)
+            .OfType<string>() ?? Enumerable.Empty<string>();
+        var plan = GrenadeWeapon.PlanEquip(owned, wanted);
+        if (plan.Remove is not null)
+        {
+            // Donnée au tick suivant : dans le même tick, le jeu compte encore la grenade
+            // retirée et refuse la deuxième grenade de feu (constaté en jeu).
+            player.RemoveItemByDesignerName(plan.Remove);
+            Server.NextFrame(() =>
+            {
+                if (player.IsValid)
+                    player.GiveNamedItem(wanted);
+            });
+        }
+        else if (plan.Give)
+        {
+            player.GiveNamedItem(wanted);
+        }
+        return wanted;
+    }
+
+    private static CCSPlayerController? HumanPlayer() =>
+        Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: false });
 
     // null : aucun joueur ; true : angle d'apparition trouvé ; false : aucune entité de spawn
     // assez proche, téléporté en gardant l'angle de vue actuel.

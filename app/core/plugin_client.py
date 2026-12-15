@@ -132,6 +132,20 @@ def teleport(
     return bool(response.json().get("success"))
 
 
+def equip_grenade(grenade: str, side: str, port: int = DEFAULT_PORT, timeout: float = 3.0) -> bool:
+    """Met en main la grenade d'un lineup (type des lineups : smoke, flash, molotov, he,
+    decoy ; un molotov devient une incendiaire pour un lineup CT, quel que soit le camp
+    du joueur) et la donne au joueur s'il ne l'a pas. False si aucun joueur ou si elle n'a pas pu être prise en main. Le plugin fait
+    défiler les grenades (`slot4`) jusqu'à la bonne : jusqu'à ~1,5 s, d'où le délai."""
+    try:
+        response = requests.post(f"http://localhost:{port}/equip", json={"Grenade": grenade, "Side": side}, timeout=timeout)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PluginUnavailableError(str(exc)) from exc
+
+    return bool(response.json().get("success"))
+
+
 def prepare_capture(port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> dict | None:
     """Masque le HUD + trajectoire/caméra de grenade (voir HttpApiServer.cs) avant un
     screenshot. Renvoie l'état d'origine (dict opaque) à repasser tel quel à

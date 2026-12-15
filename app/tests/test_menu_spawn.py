@@ -15,6 +15,7 @@ class FakePlugin:
         self.bots = bots
         self.commands = []
         self.teleports = []
+        self.equipped = []
 
     def get_map_name(self, *args, **kwargs):
         return self.map_name
@@ -28,6 +29,10 @@ class FakePlugin:
     def teleport_to_spawn(self, x, y, z, *args, **kwargs):
         self.teleports.append((x, y, z))
         return {"success": True, "spawnAngle": True}
+
+    def equip_grenade(self, grenade, side, *args, **kwargs):
+        self.equipped.append((grenade, side))
+        return True
 
 
 def mirage_t_spawns():
@@ -54,7 +59,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "LINEUPS_FILE", lineups_file)
 
     fake = FakePlugin()
-    for name in ("get_map_name", "get_player_positions", "run_command", "teleport_to_spawn"):
+    for name in ("get_map_name", "get_player_positions", "run_command", "teleport_to_spawn", "equip_grenade"):
         monkeypatch.setattr(plugin_client, name, getattr(fake, name))
     statuses = []
     monkeypatch.setattr(main, "set_status", lambda state, message="": statuses.append((state, message)))
@@ -140,3 +145,34 @@ def test_server_map_change_restarts_spawn_cycle(setup):
 
     first = mirage_t_spawns()[0]
     assert fake.teleports[-1] == (first.position.x, first.position.y, first.position.z)
+
+
+def test_spawn_with_lineup_puts_its_grenade_in_hand(setup):
+    fake, _ = setup
+
+    main.menu_spawn("spawn-t-next")
+
+    assert fake.equipped == [("smoke", "T")]
+
+
+def test_next_spawn_lineup_puts_its_grenade_in_hand(setup, tmp_path):
+    fake, _ = setup
+    first = mirage_t_spawns()[0]
+    molotov = instant_lineup("m", first.id, "Molo")
+    molotov["grenadeType"] = "molotov"
+    lineups = json.loads((tmp_path / "lineups.json").read_text(encoding="utf-8")) + [molotov]
+    (tmp_path / "lineups.json").write_text(json.dumps(lineups), encoding="utf-8")
+    main.menu_spawn("spawn-t-next")  # Alpha (smoke)
+
+    main.menu_spawn("spawn-lineup-next")  # Molo
+
+    assert fake.equipped == [("smoke", "T"), ("molotov", "T")]
+
+
+def test_spawn_without_lineup_does_not_equip(setup):
+    fake, _ = setup
+    main.menu_spawn("spawn-t-next")
+
+    main.menu_spawn("spawn-t-next")  # 2e spawn T : aucun lineup
+
+    assert fake.equipped == [("smoke", "T")]

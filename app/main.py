@@ -17,7 +17,7 @@ import webview
 
 from core import api_base, hud, plugin_client, storage
 from core.api_base import BrowseApi
-from core.capture import CaptureSession, new_lineup_dict, updated_lineup_fields
+from core.capture import CaptureSession, new_lineup_dict, try_equip_grenade, updated_lineup_fields
 from core.impact import ImpactTracker
 from core.models import Lineup
 from core.plugin_client import PluginUnavailableError
@@ -520,6 +520,8 @@ def _teleport_to_lineup(lineup_id: str) -> dict:
         pitch=wp.viewAngle.pitch,
         yaw=wp.viewAngle.yaw,
     )
+    if ok:
+        try_equip_grenade(lineup.grenadeType, lineup.side)
     return {"status": "ok" if ok else "error"}
 
 
@@ -636,6 +638,7 @@ def _show_spawn_lineup(current: tuple[Lineup, int, int] | None, map_id: str) -> 
         return
     lineup, lineup_rank, lineup_count = current
     _active_lineup_id = lineup.id
+    try_equip_grenade(lineup.grenadeType, lineup.side)
     _spawn_lineup_rank = (lineup_rank, lineup_count)
     if main_window is not None:
         try:

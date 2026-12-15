@@ -144,6 +144,24 @@ def test_teleport_failure_reported_by_server(stub_server):
     assert plugin_client.teleport(1, 2, 3, 4, 5, port=stub_server.server_port) is False
 
 
+def test_equip_grenade_sends_grenade_type(stub_server):
+    stub_server.handler.routes["/equip"] = (200, {"success": True})
+
+    assert plugin_client.equip_grenade("molotov", "T", port=stub_server.server_port) is True
+    assert json.loads(stub_server.handler.bodies[-1]) == {"Grenade": "molotov", "Side": "T"}
+
+
+def test_equip_grenade_no_player_returns_false(stub_server):
+    stub_server.handler.routes["/equip"] = (200, {"success": False})
+
+    assert plugin_client.equip_grenade("smoke", "CT", port=stub_server.server_port) is False
+
+
+def test_equip_grenade_server_unreachable_raises():
+    with pytest.raises(plugin_client.PluginUnavailableError):
+        plugin_client.equip_grenade("smoke", "CT", port=1)
+
+
 def test_prepare_capture(stub_server):
     stub_server.handler.routes["/capture/prepare"] = (200, {"original": {"hideHud": False}})
 

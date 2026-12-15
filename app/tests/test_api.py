@@ -377,7 +377,7 @@ def stub_plugin(monkeypatch):
     thread.start()
 
     for name in ["get_map_name", "get_player_positions", "get_position", "teleport",
-                 "run_command", "prepare_capture", "restore_capture", "change_map"]:
+                 "run_command", "prepare_capture", "restore_capture", "change_map", "equip_grenade"]:
         real = getattr(plugin_client, name)
         monkeypatch.setattr(main.plugin_client, name, functools.partial(real, port=server.server_port))
 
@@ -521,6 +521,43 @@ def test_teleport_to_lineup_wrong_map_reports_error(isolated_storage, stub_plugi
 
 
 def test_teleport_to_lineup_success(isolated_storage, stub_plugin):
+    stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_dust2"})
+    stub_plugin.handler.routes["/debug/player_positions"] = (200, {"positions": []})
+    stub_plugin.handler.routes["/teleport"] = (200, {"success": True})
+    storage.add_lineup(make_lineup_with_throw())
+
+    result = main._teleport_to_lineup("l1")
+
+    assert result["status"] == "ok"
+
+
+def test_teleport_to_lineup_puts_lineup_grenade_in_hand(isolated_storage, stub_plugin, monkeypatch):
+    stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_dust2"})
+    stub_plugin.handler.routes["/debug/player_positions"] = (200, {"positions": []})
+    stub_plugin.handler.routes["/teleport"] = (200, {"success": True})
+    equipped = []
+    monkeypatch.setattr(main.plugin_client, "equip_grenade", lambda grenade, side, *a, **k: equipped.append((grenade, side)) or True)
+    storage.add_lineup(make_lineup_with_throw(grenadeType="molotov", side="T"))
+
+    main._teleport_to_lineup("l1")
+
+    assert equipped == [("molotov", "T")]
+
+
+def test_teleport_to_lineup_wrong_map_does_not_equip(isolated_storage, stub_plugin, monkeypatch):
+    stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_mirage"})
+    equipped = []
+    monkeypatch.setattr(main.plugin_client, "equip_grenade", lambda grenade, side, *a, **k: equipped.append((grenade, side)) or True)
+    storage.add_lineup(make_lineup_with_throw())
+
+    main._teleport_to_lineup("l1")
+
+    assert equipped == []
+
+
+def test_teleport_to_lineup_still_ok_when_equip_fails(isolated_storage, stub_plugin):
+    """La grenade en main est un plus : un échec (route absente, ancien plugin) ne doit
+    pas faire passer la téléportation, réussie, pour une erreur."""
     stub_plugin.handler.routes["/status"] = (200, {"mapName": "de_dust2"})
     stub_plugin.handler.routes["/debug/player_positions"] = (200, {"positions": []})
     stub_plugin.handler.routes["/teleport"] = (200, {"success": True})
