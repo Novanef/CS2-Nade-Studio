@@ -239,6 +239,30 @@ public class BotStatsMessagesTests
     }
 
     [Theory]
+    // player_hurt donne le nom fusionné par le moteur (hkp2000 pour l'USP-S, m4a1 pour la
+    // M4A1-S...) : le vrai nom vient de la VData de l'arme en main du tireur.
+    [InlineData("hkp2000", "weapon_hkp2000", "weapon_usp_silencer", "weapon_usp_silencer")]
+    [InlineData("m4a1", "weapon_m4a1", "weapon_m4a1_silencer", "weapon_m4a1_silencer")]
+    [InlineData("deagle", "weapon_deagle", "weapon_revolver", "weapon_revolver")]
+    [InlineData("m4a1", "weapon_m4a1", "weapon_m4a1", "m4a1")]
+    // Arme en main différente (changée entre le tir et l'événement, dégâts d'une grenade...) :
+    // nom de l'événement gardé.
+    [InlineData("hkp2000", "weapon_ak47", "weapon_ak47", "hkp2000")]
+    [InlineData("ak47", null, null, "ak47")]
+    public void ShotWeapon_UsesActiveWeaponSpawnName(string eventWeapon, string? activeDesignerName, string? activeSpawnName, string expected)
+    {
+        Assert.Equal(expected, BotStatsMessages.ShotWeapon(eventWeapon, activeDesignerName, activeSpawnName));
+    }
+
+    [Fact]
+    public void ShotMessage_WithResolvedSpawnName_ShowsRealWeapon()
+    {
+        var weapon = BotStatsMessages.ShotWeapon("hkp2000", "weapon_hkp2000", "weapon_usp_silencer");
+
+        Assert.Equal("USP-S : 35 dégâts (torse) sur Bot Albert", BotStatsMessages.Shot(weapon, 2, "Bot Albert", 35));
+    }
+
+    [Theory]
     [InlineData(1, "tête")]
     [InlineData(2, "torse")]
     [InlineData(3, "ventre")]

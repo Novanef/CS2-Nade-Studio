@@ -469,7 +469,10 @@ public class LineupCapturePlugin : BasePlugin
                     attacker!.PrintToChat(ChatPrefix + BotStatsMessages.He(victim!.PlayerName, e.DmgHealth, Chat));
                     break;
                 case DamageKind.Weapon:
-                    attacker!.PrintToChat(ChatPrefix + BotStatsMessages.Shot(e.Weapon, e.Hitgroup, victim!.PlayerName, e.DmgHealth, Chat));
+                    var active = attacker!.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value;
+                    var weapon = BotStatsMessages.ShotWeapon(
+                        e.Weapon, active?.DesignerName, active is null ? null : GetSpawnDesignerName(active));
+                    attacker.PrintToChat(ChatPrefix + BotStatsMessages.Shot(weapon, e.Hitgroup, victim!.PlayerName, e.DmgHealth, Chat));
                     break;
                 case DamageKind.Fire:
                     _fireDamage.Add(victim!.Slot, e.DmgHealth, Server.CurrentTime);

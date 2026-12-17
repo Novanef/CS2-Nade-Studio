@@ -161,11 +161,27 @@ public static class BotStatsMessages
         ["taser"] = "Zeus x27", ["smokegrenade"] = "Smoke", ["flashbang"] = "Flash", ["decoy"] = "Decoy",
     };
 
+    // Arme à afficher pour un tir. Le `weapon` de player_hurt est le nom fusionné par le
+    // moteur après spawn (hkp2000 pour l'USP-S, m4a1 pour la M4A1-S, deagle pour le R8 —
+    // voir GetSpawnDesignerName) ; si l'arme en main du tireur porte ce même nom fusionné,
+    // son nom d'origine (VData) est le vrai.
+    public static string ShotWeapon(string eventWeapon, string? activeDesignerName, string? activeSpawnName)
+    {
+        if (activeDesignerName is null || activeSpawnName is null)
+            return eventWeapon;
+        if (StripWeaponPrefix(activeDesignerName) != StripWeaponPrefix(eventWeapon))
+            return eventWeapon;
+        return activeSpawnName == activeDesignerName ? eventWeapon : activeSpawnName;
+    }
+
+    private static string StripWeaponPrefix(string raw) =>
+        raw.StartsWith("weapon_", StringComparison.Ordinal) ? raw["weapon_".Length..] : raw;
+
     // Le nom brut peut arriver avec ou sans préfixe "weapon_" ; tous les couteaux
     // ("knife", "knife_t", "bayonet"...) sont regroupés sous « Couteau ».
     public static string WeaponName(string raw)
     {
-        var name = raw.StartsWith("weapon_", StringComparison.Ordinal) ? raw["weapon_".Length..] : raw;
+        var name = StripWeaponPrefix(raw);
         if (WeaponNames.TryGetValue(name, out var display))
             return display;
         if (name.StartsWith("knife", StringComparison.Ordinal) || name == "bayonet")
