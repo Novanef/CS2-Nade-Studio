@@ -112,6 +112,10 @@ public class HudLayout
         foreach (var entry in state.MenuEntries)
         {
             Set(player, $"ns_label{entry.Key}", "label", entry.Label);
+            // État d'une bascule : « ✔ ON » vert ou « ✘ OFF » rouge (feuille de style).
+            Set(player, $"ns_toggle{entry.Key}", "toggle", RadioMenu.ToggleText(entry.On));
+            _entity.SetHasClassForPlayer(player, $"ns_toggle{entry.Key}", "On", entry.On == true);
+            _entity.SetHasClassForPlayer(player, $"ns_toggle{entry.Key}", "Off", entry.On == false);
             _entity.SetHasClassForPlayer(player, $"ns_row{entry.Key}", "Off", entry.Kind == MenuActionKind.None);
         }
     }

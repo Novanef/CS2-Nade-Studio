@@ -14,7 +14,12 @@ public enum MenuActionKind
     App,      // action de l'application (capture, test, navigation entre lineups…)
 }
 
-public readonly record struct MenuEntry(int Key, string Label, MenuActionKind Kind, string Argument);
+// On : état d'une bascule (wallhack, enregistrement...), affiché par le HUD à côté du
+// libellé ; null pour une action simple.
+public readonly record struct MenuEntry(int Key, string Label, MenuActionKind Kind, string Argument, bool? On = null);
+
+// États des bascules du menu, fournis par le plugin avant chaque affichage.
+public readonly record struct MenuToggles(bool Wallhack, bool Recording, bool ReplayLoop, bool Noclip);
 
 public class RadioMenu
 {
@@ -28,9 +33,19 @@ public class RadioMenu
 
     private static readonly int MapPageCount = (Maps.Length + MapsPerPage - 1) / MapsPerPage;
 
-    private enum Page { Menu, Menu2, Lineups, Practice, Bots, Movement, Maps, Spawns }
+    private enum Page { Menu, Menu2, Lineups, Practice, Bots, Movement, Maps, Spawns, Replay }
 
     private Page _page = Page.Menu;
+
+    public MenuToggles Toggles { get; set; }
+
+    // Texte d'état d'une bascule dans le HUD (couleur : classes On/Off, voir HudLayout).
+    public static string ToggleText(bool? on) => on switch
+    {
+        true => "✔ ON",
+        false => "✘ OFF",
+        null => "",
+    };
     private int _mapPage; // 0-based
 
     public string Title => _page switch
@@ -42,6 +57,7 @@ public class RadioMenu
         Page.Practice => "PRACTICE",
         Page.Bots => "BOTS",
         Page.Spawns => "SPAWNS",
+        Page.Replay => "REPLAY",
         _ => $"CARTES {_mapPage + 1} / {MapPageCount}",
     };
 
@@ -69,7 +85,7 @@ public class RadioMenu
         {
             Go(5, "Cartes", "maps"),
             Go(6, "Spawns", "spawns"),
-            Empty(7),
+            Go(7, "Replay", "replay"),
             Empty(8),
             Go(9, "← Menu", "menu"),
         },
@@ -78,7 +94,7 @@ public class RadioMenu
             Chat(5, "Relancer la grenade", ".rethrow"),
             Chat(6, "Dernier lancer", ".last"),
             Chat(7, "Effacer les grenades", ".clearnades"),
-            Chat(8, "Wallhack", ".wh"),
+            Toggle(8, "Wallhack", ".wh", Toggles.Wallhack),
             Go(9, "← Menu", "menu"),
         },
         Page.Bots => new[]
@@ -94,7 +110,7 @@ public class RadioMenu
         {
             Chat(5, "Placer un checkpoint", ".cp"),
             Chat(6, "Aller au checkpoint", ".tp"),
-            Chat(7, "Noclip", ".noclip"),
+            Toggle(7, "Noclip", ".noclip", Toggles.Noclip),
             Empty(8),
             Go(9, "← Menu", "menu"),
         },
@@ -106,6 +122,16 @@ public class RadioMenu
             App(6, "Spawn CT suivant", "spawn-ct-next"),
             App(7, "Lineup suivant (ce spawn)", "spawn-lineup-next"),
             App(8, "Spawn précédent", "spawn-previous"),
+            Go(9, "← Menu", "menu2"),
+        },
+        // Enregistrement d'une séquence puis replay par un bot dédié (ReplaySession,
+        // CS2-Bot-Controller).
+        Page.Replay => new[]
+        {
+            Toggle(5, "Enregistrement", ".rec", Toggles.Recording),
+            Chat(6, "Rejouer", ".replay"),
+            Toggle(7, "Rejouer en boucle", ".replayloop", Toggles.ReplayLoop),
+            Empty(8),
             Go(9, "← Menu", "menu2"),
         },
         _ => MapEntries(),
@@ -166,6 +192,7 @@ public class RadioMenu
             case "practice": _page = Page.Practice; break;
             case "bots": _page = Page.Bots; break;
             case "spawns": _page = Page.Spawns; break;
+            case "replay": _page = Page.Replay; break;
             case "maps": _page = Page.Maps; _mapPage = 0; break;
             case "maps-next": _mapPage = (_mapPage + 1) % MapPageCount; break;
         }
@@ -188,6 +215,7 @@ public class RadioMenu
 
     private static MenuEntry App(int key, string label, string action) => new(key, label, MenuActionKind.App, action);
     private static MenuEntry Chat(int key, string label, string command) => new(key, label, MenuActionKind.Chat, command);
+    private static MenuEntry Toggle(int key, string label, string command, bool on) => new(key, label, MenuActionKind.Chat, command, on);
     private static MenuEntry Go(int key, string label, string target) => new(key, label, MenuActionKind.Navigate, target);
     private static MenuEntry Empty(int key) => new(key, "", MenuActionKind.None, "");
 }

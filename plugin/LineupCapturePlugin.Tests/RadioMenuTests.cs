@@ -31,7 +31,7 @@ public class RadioMenuTests
         var menu = OnPage(9);
 
         Assert.Equal("MENU 2 / 2", menu.Title);
-        Assert.Equal(new[] { "Cartes", "Spawns", "", "", "← Menu" }, Labels(menu));
+        Assert.Equal(new[] { "Cartes", "Spawns", "Replay", "", "← Menu" }, Labels(menu));
     }
 
     [Fact]
@@ -43,6 +43,7 @@ public class RadioMenuTests
         Assert.Equal("MOUVEMENT", OnPage(8).Title);
         Assert.Equal("CARTES 1 / 4", OnPage(9, 5).Title);
         Assert.Equal("SPAWNS", OnPage(9, 6).Title);
+        Assert.Equal("REPLAY", OnPage(9, 7).Title);
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public class RadioMenuTests
     [Fact]
     public void PagesOfMenuTwo_Nine_ReturnToMenuTwo()
     {
-        foreach (var keys in new[] { new[] { 9, 5 }, new[] { 9, 5, 8 }, new[] { 9, 6 } })
+        foreach (var keys in new[] { new[] { 9, 5 }, new[] { 9, 5, 8 }, new[] { 9, 6 }, new[] { 9, 7 } })
         {
             var menu = OnPage(keys);
 
@@ -91,6 +92,61 @@ public class RadioMenuTests
 
             Assert.Equal("MENU 2 / 2", menu.Title);
         }
+    }
+
+    [Fact]
+    public void Replay_RecordingIsOneToggle()
+    {
+        var menu = OnPage(9, 7);
+
+        Assert.Equal(new[] { "Enregistrement", "Rejouer", "Rejouer en boucle", "", "← Menu" }, Labels(menu));
+        Assert.Equal(new MenuEntry(5, "Enregistrement", MenuActionKind.Chat, ".rec", On: false), menu.Press(5));
+        Assert.Equal(new MenuEntry(6, "Rejouer", MenuActionKind.Chat, ".replay"), menu.Press(6));
+        Assert.Equal(new MenuEntry(7, "Rejouer en boucle", MenuActionKind.Chat, ".replayloop", On: false), menu.Press(7));
+        Assert.Equal("REPLAY", menu.Title);
+    }
+
+    [Fact]
+    public void Toggles_ShowCurrentState()
+    {
+        // Arrange
+        var menu = new RadioMenu { Toggles = new MenuToggles(Wallhack: true, Recording: true, ReplayLoop: true, Noclip: true) };
+
+        // Act
+        menu.Press(6); // Practice
+        var wallhack = menu.Entries[3];
+        menu.Press(9);
+        menu.Press(8); // Mouvement
+        var noclip = menu.Entries[2];
+        menu.Press(9);
+        menu.Press(9);
+        menu.Press(7); // Replay
+        var recording = menu.Entries[0];
+        var loop = menu.Entries[2];
+
+        // Assert
+        Assert.True(wallhack.On);
+        Assert.True(noclip.On);
+        Assert.True(recording.On);
+        Assert.True(loop.On);
+    }
+
+    [Theory]
+    [InlineData(true, "✔ ON")]
+    [InlineData(false, "✘ OFF")]
+    [InlineData(null, "")]
+    public void ToggleText_ForHud(bool? on, string expected)
+    {
+        Assert.Equal(expected, RadioMenu.ToggleText(on));
+    }
+
+    [Fact]
+    public void PlainActions_AreNotToggles()
+    {
+        var menu = OnPage(6);
+
+        Assert.Null(menu.Entries[0].On);
+        Assert.Null(menu.Entries[4].On);
     }
 
     [Fact]
@@ -115,7 +171,7 @@ public class RadioMenuTests
         Assert.Equal(new MenuEntry(5, "Relancer la grenade", MenuActionKind.Chat, ".rethrow"), menu.Press(5));
         Assert.Equal(new MenuEntry(6, "Dernier lancer", MenuActionKind.Chat, ".last"), menu.Press(6));
         Assert.Equal(new MenuEntry(7, "Effacer les grenades", MenuActionKind.Chat, ".clearnades"), menu.Press(7));
-        Assert.Equal(new MenuEntry(8, "Wallhack", MenuActionKind.Chat, ".wh"), menu.Press(8));
+        Assert.Equal(new MenuEntry(8, "Wallhack", MenuActionKind.Chat, ".wh", On: false), menu.Press(8));
         Assert.Equal("PRACTICE", menu.Title);
     }
 
@@ -127,7 +183,7 @@ public class RadioMenuTests
         Assert.Equal(new[] { "Placer un checkpoint", "Aller au checkpoint", "Noclip", "", "← Menu" }, Labels(menu));
         Assert.Equal(new MenuEntry(5, "Placer un checkpoint", MenuActionKind.Chat, ".cp"), menu.Press(5));
         Assert.Equal(new MenuEntry(6, "Aller au checkpoint", MenuActionKind.Chat, ".tp"), menu.Press(6));
-        Assert.Equal(new MenuEntry(7, "Noclip", MenuActionKind.Chat, ".noclip"), menu.Press(7));
+        Assert.Equal(new MenuEntry(7, "Noclip", MenuActionKind.Chat, ".noclip", On: false), menu.Press(7));
         Assert.Equal("MOUVEMENT", menu.Title);
     }
 

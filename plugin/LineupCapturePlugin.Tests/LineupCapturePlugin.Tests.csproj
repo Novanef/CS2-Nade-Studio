@@ -26,6 +26,9 @@
     <Compile Include="..\LineupCapturePlugin\SpawnLocator.cs" Link="SpawnLocator.cs" />
     <Compile Include="..\LineupCapturePlugin\GrenadeWeapon.cs" Link="GrenadeWeapon.cs" />
     <Compile Include="..\LineupCapturePlugin\FlightTimer.cs" Link="FlightTimer.cs" />
+    <Compile Include="..\LineupCapturePlugin\ReplaySession.cs" Link="ReplaySession.cs" />
+    <Compile Include="..\LineupCapturePlugin\ReplayInventory.cs" Link="ReplayInventory.cs" />
+    <Compile Include="..\LineupCapturePlugin\ReplayGround.cs" Link="ReplayGround.cs" />
   </ItemGroup>
 
 </Project>

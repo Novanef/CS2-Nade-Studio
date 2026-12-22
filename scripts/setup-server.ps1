@@ -262,6 +262,27 @@ foreach ($repoCfg in $repoCfgs) {
     Write-Host "$relative copié."
 }
 
+# --- 5b. Config CounterStrikeSharp (core.json) ---
+#     FollowCS2ServerGuidelines à false : sinon CS# refuse GiveNamedItem pour un couteau
+#     autre que celui de base, et le bot de la page Replay se retrouvait sans couteau quand
+#     le joueur en avait un (couteau de chasse...) — il ne pouvait pas rejouer les coups de
+#     couteau. Serveur local sans joueur extérieur : les règles des serveurs publics ne
+#     s'appliquent pas.
+
+$coreJson = Join-Path $AddonsDir "counterstrikesharp\configs\core.json"
+if (Test-Path $coreJson) {
+    $core = Get-Content $coreJson -Raw | ConvertFrom-Json
+    if ($core.FollowCS2ServerGuidelines -ne $false) {
+        $core.FollowCS2ServerGuidelines = $false
+        $core | ConvertTo-Json -Depth 10 | Set-Content $coreJson -Encoding UTF8
+        Write-Host "core.json : FollowCS2ServerGuidelines passé à false."
+    } else {
+        Write-Host "core.json déjà configuré."
+    }
+} else {
+    Write-Warn "core.json introuvable ($coreJson) — CounterStrikeSharp installé ?"
+}
+
 # --- 6. Vérification finale ---
 
 if ($SkipVerify) {

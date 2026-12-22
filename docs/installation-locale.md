@@ -132,6 +132,18 @@ Une fois `LineupCapturePlugin` compilé (voir `structure-plugin-cs2sharp.md`) :
 
    Une réponse JSON avec vos coordonnées confirme que toute la chaîne fonctionne, du serveur jusqu'à l'application.
 
+## 5. CS2-Bot-Controller (page Replay)
+
+La page Replay du menu radio (enregistrer une séquence, la faire rejouer par un bot) s'appuie sur [CS2-Bot-Controller](https://github.com/XBribo/CS2-Bot-Controller) (XBribo, **AGPL-3.0**) : enregistrement et rejeu de tous les inputs (déplacements subtick, visée, tir, grenades, changements d'arme). C'est un composant séparé, installé à côté de notre plugin, que celui-ci pilote uniquement par ses commandes (`css_record`, `css_stoprecord`, `css_replay <slot>`, `css_stopreplay <slot>`) — aucune référence à son API, pour ne pas lier notre code MIT à l'AGPL.
+
+1. Télécharger depuis les releases GitHub les deux archives Windows : `BotController-MM-windows-<version>.zip` (plugin Metamod) et `BotController-CSS-API-<version>.zip` (pont CounterStrikeSharp).
+2. Extraire les deux dans `cs2server\game\csgo\` : elles déposent `addons\BotController\`, `addons\metamod\BotController.vdf`, `addons\counterstrikesharp\plugins\BotControllerImpl\` et `addons\counterstrikesharp\shared\BotControllerApi\`.
+3. Relancer le serveur ; `bc_status` en console doit répondre.
+
+**Après une mise à jour de CS2**, BotController dépend de signatures mémoire du jeu (suivies par le projet) : si le replay ne marche plus, vérifier qu'une nouvelle version est sortie.
+
+**`core.json` de CounterStrikeSharp** : `FollowCS2ServerGuidelines` doit être à `false`, sinon CS# refuse de donner au bot un couteau autre que celui de base (`GiveNamedItem`), et le bot ne rejoue pas les coups de couteau d'un joueur qui a un couteau à skin. `setup-server.ps1` le règle (étape « Config CounterStrikeSharp »), y compris après une mise à jour de CS#.
+
 ## Points d'attention
 
 - **`gameinfo.gi` à refaire après chaque mise à jour CS2** — le point de friction le plus fréquent signalé par la communauté.

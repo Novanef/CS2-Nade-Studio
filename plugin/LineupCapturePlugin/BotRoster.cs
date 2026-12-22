@@ -56,6 +56,9 @@ public static class ChatHelp
         (".cp", "place un checkpoint (position et angle)"),
         (".tp", "retour au checkpoint"),
         (".noclip", "active ou désactive le noclip"),
+        (".rec", "démarre ou termine l'enregistrement d'une séquence (point de départ : ta position)"),
+        (".replay", "un bot rejoue la séquence une fois"),
+        (".replayloop", "un bot rejoue la séquence en boucle (ou arrête la boucle)"),
         (".changelevel <map>", "change de carte"),
     };
 }

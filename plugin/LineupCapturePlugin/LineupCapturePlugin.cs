@@ -22,6 +22,11 @@ public class LineupCapturePlugin : BasePlugin
     private readonly GrenadeTracker _grenades = new();
     private readonly FlightTimer _flights = new();
     private readonly Wallhack _wallhack = new();
+    private readonly ReplaySession _replay = new();
+    private CounterStrikeSharp.API.Modules.Timers.Timer? _replayTimer;
+    // Incrémenté à chaque replay/arrêt : les dons d'armes programmés d'un replay
+    // précédent (ramassages) ne s'appliquent plus.
+    private int _replayGeneration;
     private readonly FireDamageAggregator _fireDamage = new();
     private readonly Dictionary<int, string> _fireVictimNames = new();
 
@@ -89,8 +94,11 @@ public class LineupCapturePlugin : BasePlugin
         "info_particle_system", // gardé par précaution, aucun effet constaté sur ce build
     };
 
+    internal static LineupCapturePlugin? Instance { get; private set; }
+
     public override void Load(bool hotReload)
     {
+        Instance = this;
         StartHttpApi();
 
         RegisterGrenadeEvents();
@@ -127,6 +135,15 @@ public class LineupCapturePlugin : BasePlugin
 
         RegisterListener<Listeners.CheckTransmit>((CCheckTransmitInfoList infoList) =>
         {
+            // Bot de replay rangé : son pawn n'est pas envoyé au client (ni modèle, ni
+            // position, ni point au radar) ; son contrôleur oui (tableau des scores). Retirer
+            // un pawn de joueur de la transmission est réputé pouvoir faire planter le client :
+            // à surveiller (demandé pour le vérifier en conditions réelles).
+            if (_replay.BotSlot is { } parkedSlot && _replay.HidesFromClient(parkedSlot, Server.CurrentTime)
+                && Utilities.GetPlayerFromSlot(parkedSlot)?.PlayerPawn.Value is { IsValid: true } parkedPawn)
+                foreach (var (info, _) in infoList)
+                    info.TransmitEntities.Remove(parkedPawn.Index);
+
             if (HideEffectsForCapture)
             {
                 RemoveAllGrenadeEffects();
@@ -151,6 +168,8 @@ public class LineupCapturePlugin : BasePlugin
 
         RegisterHud();
         RegisterInfiniteMoney();
+        RegisterListener<Listeners.OnTick>(HoldParkedBot);
+        AddTimer(0.2f, WatchToggles, CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT);
     }
 
     // Port 5050 encore pris (ex. ancien serveur en cours d'arrêt au redémarrage) : sans
@@ -182,6 +201,10 @@ public class LineupCapturePlugin : BasePlugin
             _hudStatus = "";
             _flights.Clear();
             _wallhack.Forget();
+            _replayTimer?.Kill();
+            _replayTimer = null;
+            _replay.Reset();
+            _restoredWeapons.Clear();
         });
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
@@ -208,6 +231,7 @@ public class LineupCapturePlugin : BasePlugin
         if (!player.IsValid)
             return;
         var last = _grenades.LastDetonation;
+        _menu.Toggles = CurrentToggles(player);
         _hud.Show(player, new HudState(
             Map: Server.MapName,
             Status: _hudStatus,
@@ -258,6 +282,29 @@ public class LineupCapturePlugin : BasePlugin
         var human = Utilities.GetPlayers().FirstOrDefault(IsHuman);
         if (human is not null)
             RefreshHud(human);
+    }
+
+    // État réel des bascules du menu, relu à chaque affichage (noclip : qu'il ait été changé
+    // par le menu, la console ou une mort). La commande noclip ne change que
+    // m_nActualMoveType : m_MoveType reste à WALK (vérifié en jeu).
+    private MenuToggles CurrentToggles(CCSPlayerController player)
+    {
+        var pawn = player.PlayerPawn.Value;
+        return new MenuToggles(
+            Wallhack: _wallhack.Enabled,
+            Recording: _replay.Recording,
+            ReplayLoop: _replay.Looping,
+            Noclip: pawn?.ActualMoveType == MoveType_t.MOVETYPE_NOCLIP);
+    }
+
+    // Le HUD n'est rafraîchi qu'après une action : une bascule changée autrement (noclip
+    // tapé en console, boucle arrêtée par la disparition du bot, nouvelle carte...) le
+    // laisserait périmé. Toutes les 0,2 s, il est renvoyé si l'état réel a changé.
+    private void WatchToggles()
+    {
+        var player = Utilities.GetPlayers().FirstOrDefault(IsHuman);
+        if (player is not null && !CurrentToggles(player).Equals(_menu.Toggles))
+            RefreshHud(player);
     }
 
     private void RefreshHudSoon(CCSPlayerController player)
@@ -347,6 +394,7 @@ public class LineupCapturePlugin : BasePlugin
             case ".wh":
                 var on = _wallhack.Toggle();
                 player.PrintToChat(ChatPrefix + (on ? "Wallhack activé." : "Wallhack désactivé."));
+                RefreshHud(player);
                 return HookResult.Handled;
 
             case ".clearnades":
@@ -392,6 +440,25 @@ public class LineupCapturePlugin : BasePlugin
 
             case ".noclip":
                 ToggleNoclip(player);
+                return HookResult.Handled;
+
+            case ".rec":
+                // Bascule : démarre l'enregistrement, ou le termine s'il est en cours.
+                if (_replay.Recording)
+                    StopReplayRecording(player);
+                else
+                    StartReplayRecording(player);
+                RefreshHud(player);
+                return HookResult.Handled;
+
+            case ".replay":
+                RunReplay(player, loop: false);
+                RefreshHud(player);
+                return HookResult.Handled;
+
+            case ".replayloop":
+                RunReplay(player, loop: true);
+                RefreshHud(player);
                 return HookResult.Handled;
 
             case ".last":
@@ -473,6 +540,9 @@ public class LineupCapturePlugin : BasePlugin
             var spawned = e.Userid;
             if (spawned is { IsValid: true } && _wallhack.Enabled)
                 AddTimer(0.2f, () => { if (spawned.IsValid) _wallhack.Attach(spawned); });
+            // Bot de replay rangé, réapparu au spawn (redémarrage de round) : rangé de nouveau.
+            if (spawned is { IsValid: true, IsBot: true } && _replay.ShouldPark(spawned.Slot))
+                AddTimer(0.3f, () => { if (spawned.IsValid && _replay.ShouldPark(spawned.Slot)) ParkBot(spawned); });
             return HookResult.Continue;
         });
         RegisterEventHandler<EventPlayerDeath>((e, _) =>
@@ -481,10 +551,21 @@ public class LineupCapturePlugin : BasePlugin
                 _wallhack.Detach(dead.Slot);
             return HookResult.Continue;
         });
+        // Replay : armes ramassées (ou achetées) pendant l'enregistrement.
+        RegisterEventHandler<EventItemPickup>((e, _) =>
+        {
+            if (IsHuman(e.Userid) && _replay.Recording && ReplayPickupWeapon(e.Item) is { } weapon)
+                _replay.RecordPickup(weapon, Server.CurrentTime);
+            return HookResult.Continue;
+        });
         RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
         {
             if (e.Userid is { IsValid: true } gone)
+            {
                 _wallhack.Detach(gone.Slot);
+                _wallhack.SetHidden(gone.Slot, false);
+                _replay.ForgetBot(gone.Slot);
+            }
             return HookResult.Continue;
         });
 
@@ -664,7 +745,8 @@ public class LineupCapturePlugin : BasePlugin
         if (origin is null)
             return;
 
-        var bots = AliveBots();
+        // Le bot de replay (rangé sous la carte entre deux replays) n'est pas concerné.
+        var bots = AliveBots().Where(b => b.Slot != _replay.BotSlot).ToList();
         var slot = BotRoster.ChooseBotToKick(bots.Select(ToBotInfo), ToVec3(origin));
         var bot = bots.FirstOrDefault(b => b.Slot == slot);
         if (bot is null)
@@ -696,7 +778,8 @@ public class LineupCapturePlugin : BasePlugin
 
         var origin = humanPawn.AbsOrigin;
         var team = player.Team;
-        var bot = chooseBot(AliveBots(team), origin);
+        // Le bot de replay reste réservé à la page Replay.
+        var bot = chooseBot(AliveBots(team).Where(b => b.Slot != _replay.BotSlot).ToList(), origin);
 
         var botPawn = bot?.PlayerPawn.Value;
         if (bot is null || botPawn is null)
@@ -826,7 +909,7 @@ public class LineupCapturePlugin : BasePlugin
             var pawn = player.PlayerPawn.Value;
             if (!player.IsValid || pawn is null)
                 return;
-            var on = pawn.MoveType == MoveType_t.MOVETYPE_NOCLIP;
+            var on = CurrentToggles(player).Noclip;
             _hudStatus = on ? "Noclip activé" : "Noclip désactivé";
             _hudStatusClass = on ? "Info" : "";
             RefreshHud(player);
@@ -861,6 +944,451 @@ public class LineupCapturePlugin : BasePlugin
                 });
             return HookResult.Continue;
         });
+    }
+
+    // --- Page Replay : enregistrement d'une séquence, rejouée par un bot dédié ---
+    //
+    // L'enregistrement de tous les inputs (déplacements subtick, visée, boutons dont tir et
+    // grenades, changements d'arme) et leur rejeu par le bot sont faits par
+    // CS2-Bot-Controller (XBribo, AGPL-3.0), installé à côté sur le serveur : on le pilote
+    // par ses commandes (css_record/css_stoprecord/css_replay/css_stopreplay) exécutées
+    // pour le joueur, sans référencer son API (licence). Notre plugin garde le point de
+    // départ, la durée et la boucle (ReplaySession) : css_replay ne sait pas boucler.
+    private const string ReplayRecordingName = "nadestudio";
+    private const float ReplayLoopGapSeconds = 1f;
+
+    private void StartReplayRecording(CCSPlayerController player)
+    {
+        var pawn = player.PlayerPawn.Value;
+        if (pawn?.AbsOrigin is null || pawn.EyeAngles is null)
+            return;
+        var owned = pawn.WeaponServices?.MyWeapons
+            .Select(h => h.Value)
+            .Where(w => w is { IsValid: true })
+            .Select(w => w!)
+            .ToList() ?? new List<CBasePlayerWeapon>();
+        var weapons = owned.Select(GetSpawnDesignerName).ToList();
+        var defIndexes = new Dictionary<string, ushort>();
+        foreach (var w in owned)
+            defIndexes[GetSpawnDesignerName(w)] = w.AttributeManager.Item.ItemDefinitionIndex;
+        var error = _replay.StartRecording(
+            ToVec3(pawn.AbsOrigin), pawn.EyeAngles.X, pawn.EyeAngles.Y, Server.CurrentTime, weapons, defIndexes, GroundWeapons());
+        if (error is not null)
+        {
+            player.PrintToChat(ChatPrefix + error);
+            return;
+        }
+        StopReplayBot(player);
+        player.ExecuteClientCommandFromServer($"css_record {ReplayRecordingName}");
+        player.PrintToChat(ChatPrefix + $"{Chat.Lethal}● Enregistrement{Chat.Default} — point de départ mémorisé.");
+    }
+
+    private void StopReplayRecording(CCSPlayerController player)
+    {
+        var error = _replay.StopRecording(Server.CurrentTime, GroundWeapons());
+        if (error is not null)
+        {
+            player.PrintToChat(ChatPrefix + error);
+            return;
+        }
+        player.ExecuteClientCommandFromServer("css_stoprecord");
+        player.PrintToChat(ChatPrefix + "Enregistrement terminé : 6 pour rejouer, 7 en boucle.");
+    }
+
+    private void RunReplay(CCSPlayerController player, bool loop)
+    {
+        var request = _replay.Replay(loop);
+        if (request.Error is not null)
+        {
+            player.PrintToChat(ChatPrefix + request.Error);
+            return;
+        }
+        if (request.StopLoop)
+        {
+            ParkReplayBot(player);
+            player.PrintToChat(ChatPrefix + "Boucle arrêtée.");
+            return;
+        }
+        _replayTimer?.Kill();
+        _replayTimer = null;
+        var plan = request.Plan!.Value;
+        WithReplayBot(player, bot => PlayReplay(player, bot, plan));
+    }
+
+    // Bot dédié : réutilisé tant qu'il est là (rangé entre deux replays, voir ParkBot), sinon
+    // ajouté dans l'équipe du joueur (bot_add_*, rejoint en ~0,5 s comme pour .botadd).
+    private void WithReplayBot(CCSPlayerController player, Action<CCSPlayerController> play, HashSet<int>? before = null, int attempt = 0)
+    {
+        if (!player.IsValid)
+            return;
+        if (_replay.BotSlot is { } slot && Utilities.GetPlayerFromSlot(slot) is { IsValid: true, IsBot: true, PawnIsAlive: true } existing)
+        {
+            if (_replay.CanReuseBot((int)player.Team))
+            {
+                play(existing);
+                return;
+            }
+            // Le joueur a changé d'équipe : bot remplacé par un de sa nouvelle équipe.
+            _replay.ForgetBot(slot);
+            _wallhack.SetHidden(slot, false);
+            existing.RemoveWeapons();
+            Server.ExecuteCommand($"bot_kick \"{existing.PlayerName}\"");
+        }
+
+        var team = player.Team;
+        if (before is not null)
+        {
+            var added = AliveBots(team).FirstOrDefault(b => !before.Contains(b.Slot));
+            if (added is not null)
+            {
+                _replay.AssignBot(added.Slot, (int)team);
+                _bots.Forget(added.Slot);
+                player.PrintToChat(ChatPrefix + $"Bot de replay : {Chat.Name}{added.PlayerName}{Chat.Default}.");
+                play(added);
+                return;
+            }
+            if (attempt >= MaxBotAddAttempts)
+            {
+                player.PrintToChat(ChatPrefix + "Impossible d'ajouter le bot de replay.");
+                return;
+            }
+        }
+
+        var known = before ?? Utilities.GetPlayers().Where(p => p is { IsValid: true, IsBot: true }).Select(p => p.Slot).ToHashSet();
+        Server.ExecuteCommand(team == CsTeam.Terrorist ? "bot_add_t" : "bot_add_ct");
+        AddTimer(0.5f, () => WithReplayBot(player, play, known, attempt + 1));
+    }
+
+    private void PlayReplay(CCSPlayerController player, CCSPlayerController bot, ReplayPlan plan)
+    {
+        var pawn = bot.PlayerPawn.Value;
+        if (!player.IsValid || !bot.IsValid || pawn is null)
+            return;
+
+        // Un bot figé par .botplace (MOVETYPE_NONE, IA endormie) ne pourrait pas rejouer.
+        pawn.MoveType = MoveType_t.MOVETYPE_WALK;
+        Schema.SetSchemaValue(pawn.Handle, "CBaseEntity", "m_nActualMoveType", (byte)MoveType_t.MOVETYPE_WALK);
+        Utilities.SetStateChanged(pawn, "CBaseEntity", "m_MoveType");
+        if (pawn.Bot is { } ai)
+            ai.IsSleeping = false;
+
+        var generation = ++_replayGeneration;
+        _replay.MarkPlaying();
+        // Rangé dans l'équipe adverse (voir ReplaySession.ParkPosition) : retour dans celle
+        // du joueur pour le replay.
+        if (bot.TeamNum != _replay.BotTeam)
+            bot.SwitchTeam((CsTeam)_replay.BotTeam);
+        if (_wallhack.SetHidden(bot.Slot, false))
+            _wallhack.Attach(bot);
+        CleanReplayGround(bot);
+        EquipReplayBot(bot, plan);
+        foreach (var pickup in plan.Ground.Gives)
+            AddTimer(0.1f + (float)ReplayInventory.GiveDelay(pickup.Offset), () =>
+            {
+                if (generation == _replayGeneration && bot.IsValid)
+                    GiveReplayPickup(bot, pickup.Weapon);
+            });
+        // Ramassage au sol : le bot ramasse lui-même l'arme remise en place ; donnée en
+        // secours s'il ne l'a pas (un joueur l'a prise avant lui).
+        foreach (var pickup in plan.Ground.Fallbacks)
+            AddTimer(0.1f + (float)(pickup.Offset + ReplayGround.FallbackDelaySeconds), () =>
+            {
+                if (generation == _replayGeneration && bot.IsValid
+                    && !ReplayBotWeapons(bot).Any(w => GetSpawnDesignerName(w) == pickup.Weapon))
+                    GiveReplayPickup(bot, pickup.Weapon);
+            });
+        PlayerTeleport.SetPosAng(bot, plan.Start.X, plan.Start.Y, plan.Start.Z, plan.Pitch, plan.Yaw);
+        AddTimer(0.1f, () =>
+        {
+            if (player.IsValid && bot.IsValid)
+                player.ExecuteClientCommandFromServer($"css_replay {bot.Slot} {ReplayRecordingName}");
+        });
+
+        // Fin de la séquence : on recommence (boucle) ou le bot s'en va (une fois).
+        _replayTimer = AddTimer((float)plan.Duration + ReplayLoopGapSeconds, () =>
+        {
+            _replayTimer = null;
+            if (!plan.Loop)
+                ParkReplayBot(player);
+            else if (_replay.Looping && bot.IsValid)
+                PlayReplay(player, bot, plan);
+        });
+    }
+
+    // Mêmes armes que le joueur au début de l'enregistrement, même arme en main : le
+    // replay change d'arme par identifiant d'arme (voir ReplayInventory). Comme .botplace :
+    // argent à 0 pour que l'IA ne rachète rien, noms d'origine (VData).
+    private void EquipReplayBot(CCSPlayerController bot, ReplayPlan plan)
+    {
+        SetMoney(bot, 0);
+        bot.RemoveWeapons();
+        // Inventaire vide : chaque arme donnée pour le sol arrive dans ses mains et peut être
+        // lâchée (avec une arme au même emplacement, elle tomberait aux pieds du bot).
+        PrepareReplayGround(bot, plan.Ground);
+        if (plan.Loadout.Count == 0)
+            return;
+        foreach (var weapon in plan.Loadout)
+            bot.GiveNamedItem(weapon);
+        bot.GiveNamedItem("item_assaultsuit");
+        RestoreBotKit(bot);
+
+        // L'arme en main n'est pas forcée (m_hActiveWeapon écrit à la main = ancien modèle
+        // resté affiché, couteau et M4 dans la même main) : au premier tick, le replay
+        // sélectionne lui-même l'arme enregistrée, trouvée grâce aux identifiants alignés.
+        Server.NextFrame(() =>
+        {
+            if (!bot.IsValid)
+                return;
+            // Couteau du joueur pas donné (refusé par le jeu ou CS#) : couteau de base, dont
+            // l'identifiant est aligné juste après sur celui du joueur.
+            if (plan.Loadout.Any(ReplayInventory.IsKnife) && !ReplayBotWeapons(bot).Any(w => ReplayInventory.IsKnife(GetSpawnDesignerName(w))))
+                bot.GiveNamedItem(bot.Team == CsTeam.Terrorist ? "weapon_knife_t" : "weapon_knife");
+
+            Server.NextFrame(() =>
+            {
+                if (bot.IsValid)
+                    AlignReplayDefIndexes(bot, plan.DefIndexes);
+            });
+        });
+    }
+
+    private static List<CBasePlayerWeapon> ReplayBotWeapons(CCSPlayerController bot) =>
+        bot.PlayerPawn.Value?.WeaponServices?.MyWeapons
+            .Select(h => h.Value)
+            .Where(w => w is { IsValid: true })
+            .Select(w => w!)
+            .ToList() ?? new List<CBasePlayerWeapon>();
+
+    // Identifiant d'arme du joueur posé sur l'arme du bot (couteau à skin : le bot n'a que le
+    // modèle, ou le couteau de base). Côté serveur seulement : c'est ce que lit le replay,
+    // l'apparence chez le client ne change pas.
+    private static void AlignReplayDefIndexes(CCSPlayerController bot, IReadOnlyDictionary<string, ushort> recorded)
+    {
+        foreach (var weapon in ReplayBotWeapons(bot))
+            if (ReplayInventory.WantedDefIndex(GetSpawnDesignerName(weapon), recorded) is { } def)
+                weapon.AttributeManager.Item.ItemDefinitionIndex = def;
+    }
+
+    // Arme ramassée ou achetée pendant l'enregistrement : l'ancienne arme du même emplacement
+    // est retirée d'abord (donnée en plus, la nouvelle tombait par terre).
+    private static void GiveReplayPickup(CCSPlayerController bot, string weapon)
+    {
+        var owned = ReplayBotWeapons(bot);
+        var plan = ReplayInventory.PlanPickup(owned.Select(GetSpawnDesignerName), weapon);
+        foreach (var name in plan.Remove)
+            if (owned.FirstOrDefault(w => GetSpawnDesignerName(w) == name) is { } old)
+                bot.RemoveItemByDesignerName(old.DesignerName);
+        if (plan.Give)
+            bot.GiveNamedItem(weapon);
+    }
+
+    // Fin d'un replay ou arrêt de la boucle : le bot n'est pas retiré (le suivant démarre
+    // sans attendre l'arrivée d'un bot), mais vidé de ses armes et rangé hors de vue. Le
+    // sol est nettoyé comme avant.
+    private void ParkReplayBot(CCSPlayerController player)
+    {
+        StopReplayBot(player);
+        if (_replay.BotSlot is not { } slot || Utilities.GetPlayerFromSlot(slot) is not { IsValid: true, IsBot: true } bot)
+        {
+            CleanReplayGround(null);
+            return;
+        }
+        CleanReplayGround(bot);
+        bot.RemoveWeapons();
+        ParkBot(bot);
+    }
+
+    // Figé en vol (MOVETYPE_NONE, comme .botplace), IA endormie, très haut au-dessus de la
+    // carte, sans contour de wallhack ; exclu de .botplace/.botadd/.botkick par son slot (ReplaySession.BotSlot).
+    private void ParkBot(CCSPlayerController bot)
+    {
+        _replay.MarkParked(Server.CurrentTime);
+        _wallhack.SetHidden(bot.Slot, true);
+        // Équipe adverse pendant l'attente : un ennemi non repéré n'est pas au radar (un
+        // coéquipier y restait, et dézoomait le radar automatique).
+        var parkTeam = ReplaySession.ParkTeam(_replay.BotTeam);
+        if (bot.TeamNum != parkTeam)
+            bot.SwitchTeam((CsTeam)parkTeam);
+        var pawn = bot.PlayerPawn.Value;
+        if (pawn is null)
+            return;
+        if (pawn.Bot is { } ai)
+            ai.IsSleeping = true;
+        FreezeBot(pawn);
+        HoldParkedBot();
+    }
+
+    // Bot rangé maintenu en place à chaque tick (OnTick) : ni MOVETYPE_NONE (la gravité
+    // s'applique encore, mesuré : chute de 12000 jusqu'au toit de la carte) ni le noclip
+    // (le bot reçoit encore un input « monter », il s'envolait) ne le tiennent en l'air.
+    // pawn.Teleport côté serveur, vitesse nulle (l'inclinaison du corps qu'il donne avec un
+    // pitch non nul est sans importance : pitch 0, bot hors de vue).
+    private void HoldParkedBot()
+    {
+        if (_replay.BotSlot is not { } slot || !_replay.ShouldPark(slot)
+            || Utilities.GetPlayerFromSlot(slot) is not { IsValid: true, PawnIsAlive: true } bot
+            || bot.PlayerPawn.Value is not { AbsOrigin: { } origin } pawn)
+            return;
+        var park = ReplaySession.ParkPosition;
+        if (DistanceSquared(ToVec3(origin), park) < 1)
+            return;
+        pawn.Teleport(new Vector(park.X, park.Y, park.Z), new QAngle(0, 0, 0), new Vector(0, 0, 0));
+    }
+
+    // --- Armes au sol du replay (voir ReplayGround) ---
+
+    internal object DebugReplayGround(string op, string? name, float x, float y, float z)
+    {
+        switch (op)
+        {
+            case "spawn" when name is not null:
+                // Comme au replay : via un bot (inventaire vidé, arme donnée, lâchée, placée).
+                var anyBot = Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: true, PawnIsAlive: true });
+                if (anyBot is null)
+                    return new { error = "pas de bot" };
+                anyBot.RemoveWeapons();
+                SpawnGroundWeaponVia(anyBot, new GroundWeapon(0, name, new Vec3(x, y, z), new Vec3(0, 0, 0)));
+                break;
+            case "clean":
+                CleanReplayGround(null);
+                break;
+            case "park":
+                // Range le bot de replay comme à la fin d'un replay ; ?name= désigne le bot
+                // (après un rechargement du plugin, qui oublie le bot de replay).
+                if (name is not null && Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: true } && p.PlayerName == name) is { } named)
+                    _replay.AssignBot(named.Slot, named.TeamNum);
+                if (Utilities.GetPlayers().FirstOrDefault(IsHuman) is { } human)
+                    ParkReplayBot(human);
+                break;
+        }
+        return new { restored = _restoredWeapons.ToList(), ground = GroundWeapons() };
+    }
+
+    // Copies d'armes remises au sol par le plugin (index d'entité), retirées au nettoyage.
+    private readonly List<uint> _restoredWeapons = new();
+
+    // Armes au sol (sans propriétaire), en un seul parcours des entités (cf. CLAUDE.md).
+    private static List<GroundWeapon> GroundWeapons()
+    {
+        var ground = new List<GroundWeapon>();
+        foreach (var entity in Utilities.GetAllEntities())
+        {
+            if (!entity.IsValid || !entity.DesignerName.StartsWith("weapon_", StringComparison.Ordinal))
+                continue;
+            var weapon = entity.As<CBasePlayerWeapon>();
+            if (weapon.OwnerEntity.Value is { IsValid: true } || weapon.AbsOrigin is null || weapon.AbsRotation is null)
+                continue;
+            ground.Add(new GroundWeapon(
+                weapon.Index, GetSpawnDesignerName(weapon), ToVec3(weapon.AbsOrigin),
+                new Vec3(weapon.AbsRotation.X, weapon.AbsRotation.Y, weapon.AbsRotation.Z)));
+        }
+        return ground;
+    }
+
+    // Sol remis comme au début de l'enregistrement : armes lâchées par le joueur retirées
+    // (celle échangée avec E gênait le ramassage du bot), armes ramassées recréées en place
+    // par le bot de replay, inventaire vide (voir SpawnGroundWeaponVia).
+    private void PrepareReplayGround(CCSPlayerController bot, GroundPlan ground)
+    {
+        var current = GroundWeapons();
+        foreach (var dropped in ground.Remove)
+            if (current.Any(w => w.Entity == dropped.Entity && w.Name == dropped.Name))
+                Utilities.GetEntityFromIndex<CBasePlayerWeapon>((int)dropped.Entity)?.Remove();
+
+        foreach (var picked in ground.Restore)
+            if (!current.Any(w => w.Name == picked.Name && DistanceSquared(w.Position, picked.Position) < 16 * 16))
+                SpawnGroundWeaponVia(bot, picked);
+    }
+
+    // Arme posée au sol via le bot : donnée (entité d'arme initialisée par le jeu), lâchée,
+    // puis placée. CreateEntityByName + DispatchSpawn d'une arme fait planter le serveur.
+    private bool SpawnGroundWeaponVia(CCSPlayerController bot, GroundWeapon target)
+    {
+        var services = bot.PlayerPawn.Value?.ItemServices?.As<CCSPlayer_ItemServices>();
+        if (services is null)
+            return false;
+        var before = ReplayBotWeapons(bot).Select(w => w.Index)
+            .Concat(GroundWeapons().Select(w => w.Entity)).ToHashSet();
+        bot.GiveNamedItem(target.Name);
+        // Dans les mains du bot, ou déjà par terre si son emplacement était pris.
+        var weapon = ReplayBotWeapons(bot).FirstOrDefault(w => !before.Contains(w.Index));
+        if (weapon is not null && bot.PlayerPawn.Value?.WeaponServices is { } weapons)
+        {
+            // Seule l'arme active est lâchée : rendue active juste avant (bug visuel de
+            // m_hActiveWeapon sans importance, elle quitte les mains aussitôt).
+            weapons.ActiveWeapon.Raw = weapon.EntityHandle.Raw;
+            services.DropActivePlayerWeapon(weapon);
+        }
+        else if (GroundWeapons().FirstOrDefault(w => !before.Contains(w.Entity) && w.Name == target.Name) is { } fell)
+            weapon = Utilities.GetEntityFromIndex<CBasePlayerWeapon>((int)fell.Entity);
+        if (weapon is null)
+            return false;
+        _restoredWeapons.Add(weapon.Index);
+        // Placée au tick suivant : le lâcher fixe encore sa position pendant ce tick.
+        Server.NextFrame(() =>
+        {
+            if (weapon.IsValid && weapon.OwnerEntity.Value is not { IsValid: true })
+                weapon.Teleport(
+                    new Vector(target.Position.X, target.Position.Y, target.Position.Z),
+                    new QAngle(target.Angles.X, target.Angles.Y, target.Angles.Z),
+                    new Vector(0, 0, 0));
+        });
+        return true;
+    }
+
+    // Nettoyage avant chaque tour et à la fin : copies remises au sol encore par terre (ou
+    // dans les mains du bot), armes lâchées par le bot. Les armes d'un joueur ne sont pas
+    // touchées.
+    private void CleanReplayGround(CCSPlayerController? bot)
+    {
+        var botPawn = bot is { IsValid: true } ? bot.PlayerPawn.Value : null;
+        foreach (var index in _restoredWeapons)
+        {
+            var copy = Utilities.GetEntityFromIndex<CBasePlayerWeapon>((int)index);
+            if (copy is not { IsValid: true } || !copy.DesignerName.StartsWith("weapon_", StringComparison.Ordinal))
+                continue;
+            var owner = copy.OwnerEntity.Value;
+            if (owner is null || !owner.IsValid || (botPawn is not null && owner.Index == botPawn.Index))
+                copy.Remove();
+        }
+        _restoredWeapons.Clear();
+
+        if (botPawn is null)
+            return;
+        foreach (var entity in Utilities.GetAllEntities())
+        {
+            if (!entity.IsValid || !entity.DesignerName.StartsWith("weapon_", StringComparison.Ordinal))
+                continue;
+            var weapon = entity.As<CCSWeaponBase>();
+            if (weapon.OwnerEntity.Value is not { IsValid: true } && weapon.PrevOwner.Value?.Index == botPawn.Index)
+                weapon.Remove();
+        }
+    }
+
+    private static float DistanceSquared(Vec3 a, Vec3 b)
+    {
+        var (dx, dy, dz) = (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    // Nom d'arme à donner pour un item_pickup (« awp » → « weapon_awp ») ; null pour
+    // l'équipement (armure, kit de désamorçage), sans effet sur le replay.
+    private static string? ReplayPickupWeapon(string item)
+    {
+        if (string.IsNullOrEmpty(item) || item.StartsWith("item_", StringComparison.Ordinal))
+            return null;
+        if (item is "vest" or "vesthelm" or "assaultsuit" or "heavyassaultsuit" or "kevlar" or "defuser" or "cutters")
+            return null;
+        return item.StartsWith("weapon_", StringComparison.Ordinal) ? item : "weapon_" + item;
+    }
+
+    private void StopReplayBot(CCSPlayerController player)
+    {
+        _replayGeneration++;
+        _replayTimer?.Kill();
+        _replayTimer = null;
+        if (_replay.BotSlot is { } slot)
+            player.ExecuteClientCommandFromServer($"css_stopreplay {slot}");
     }
 
     private static void FreezeBot(CCSPlayerPawn botPawn)

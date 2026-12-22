@@ -201,6 +201,20 @@
     color: #5d6873;
 }
 
+/* État d'une bascule (wallhack, enregistrement...) : vide pour une action simple. */
+.Toggle {
+    margin-left: 10px;
+    font-weight: bold;
+}
+
+.Toggle.On {
+    color: #5ee89a;
+}
+
+.Toggle.Off {
+    color: #ff6b6b;
+}
+
 .Hint {
     margin-top: 8px;
     font-size: 14px;

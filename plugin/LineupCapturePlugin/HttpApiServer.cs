@@ -258,17 +258,40 @@ public class HttpApiServer
                 var state = await RunOnMainThreadAsync(() => Wallhack.Current?.Describe()).ConfigureAwait(false);
                 await WriteJsonAsync(context, state ?? new { enabled = false }).ConfigureAwait(false);
             }
+            else if (path == "/debug/replayground" && context.Request.HttpMethod == "GET")
+            {
+                // Diagnostic du sol du replay : ?op=snapshot (armes au sol), ?op=spawn&name=
+                // weapon_ak47&x=&y=&z= (recrée une arme comme au replay), ?op=clean.
+                var q = context.Request.QueryString;
+                var result = await RunOnMainThreadAsync(() =>
+                    LineupCapturePlugin.Instance?.DebugReplayGround(q["op"] ?? "snapshot", q["name"],
+                        float.TryParse(q["x"], System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : 0,
+                        float.TryParse(q["y"], System.Globalization.CultureInfo.InvariantCulture, out var y) ? y : 0,
+                        float.TryParse(q["z"], System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0)).ConfigureAwait(false);
+                await WriteJsonAsync(context, result ?? new { error = "plugin absent" }).ConfigureAwait(false);
+            }
             else if (path == "/debug/weapons" && context.Request.HttpMethod == "GET")
             {
-                // Diagnostic — arme active et armes portées par le joueur humain.
+                // Diagnostic — arme active et armes portées par le joueur humain (ou par le
+                // joueur/bot du slot ?slot=N) : classname, nom d'origine (VData), identifiant.
+                int? slot = int.TryParse(context.Request.QueryString["slot"], out var s) ? s : null;
                 var weapons = await RunOnMainThreadAsync(() =>
                 {
-                    var pawn = Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: false })?.PlayerPawn?.Value;
-                    var services = pawn?.WeaponServices;
+                    var player = slot is { } n
+                        ? Utilities.GetPlayerFromSlot(n)
+                        : Utilities.GetPlayers().FirstOrDefault(p => p is { IsValid: true, IsBot: false });
+                    var services = player is { IsValid: true } ? player.PlayerPawn?.Value?.WeaponServices : null;
+                    object? Describe(CBasePlayerWeapon? w) => w is not { IsValid: true } ? null : new
+                    {
+                        designer = w.DesignerName,
+                        vdata = w.GetVData<CCSWeaponBaseVData>()?.Name,
+                        defIndex = w.AttributeManager.Item.ItemDefinitionIndex,
+                    };
                     return new
                     {
-                        active = services?.ActiveWeapon.Value?.DesignerName,
-                        owned = services?.MyWeapons.Select(h => h.Value?.DesignerName).ToList(),
+                        name = player?.PlayerName,
+                        active = Describe(services?.ActiveWeapon.Value),
+                        owned = services?.MyWeapons.Select(h => Describe(h.Value)).ToList(),
                     };
                 }).ConfigureAwait(false);
                 await WriteJsonAsync(context, weapons).ConfigureAwait(false);
@@ -670,6 +693,9 @@ public class HttpApiServer
                 vAngle = Angles(pawn.V_angle),
                 botLook = pawn.Bot is { } bot ? new[] { bot.LookPitch, bot.LookYaw } : null,
                 botSleeping = pawn.Bot?.IsSleeping,
+                // Diagnostic du noclip et du gel des bots (m_MoveType / m_nActualMoveType).
+                moveType = pawn.MoveType.ToString(),
+                actualMoveType = pawn.ActualMoveType.ToString(),
             });
         }
         return result;

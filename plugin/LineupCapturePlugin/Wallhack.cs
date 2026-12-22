@@ -18,7 +18,8 @@ public sealed class Wallhack
 
     private readonly Dictionary<int, (CDynamicProp Relay, CDynamicProp Glow)> _glows = new();
 
-    public bool Enabled { get; private set; }
+    // Activé par défaut : les bots reçoivent leur contour dès leur apparition.
+    public bool Enabled { get; private set; } = true;
 
     // Vu par HttpApiServer (/debug/wallhack) pour le diagnostic.
     public static Wallhack? Current { get; private set; }
@@ -67,7 +68,7 @@ public sealed class Wallhack
 
     public void Attach(CCSPlayerController player)
     {
-        if (!Enabled || !player.IsValid || !player.IsBot)
+        if (!Enabled || !player.IsValid || !player.IsBot || _hidden.Contains(player.Slot))
             return;
         var pawn = player.PlayerPawn.Value;
         if (pawn is null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE)
@@ -139,7 +140,22 @@ public sealed class Wallhack
     }
 
     // Nouvelle carte : les entités n'existent plus, rien à supprimer.
-    public void Forget() => _glows.Clear();
+    public void Forget()
+    {
+        _glows.Clear();
+        _hidden.Clear();
+    }
+
+    // Joueurs sans contour (bot de replay rangé sous la carte). true si l'état a changé.
+    private readonly HashSet<int> _hidden = new();
+
+    public bool SetHidden(int slot, bool hidden)
+    {
+        if (!hidden)
+            return _hidden.Remove(slot);
+        Detach(slot);
+        return _hidden.Add(slot);
+    }
 
     // Index des props, à retirer de la transmission pendant une capture d'écran.
     public IEnumerable<uint> EntityIndexes() =>
