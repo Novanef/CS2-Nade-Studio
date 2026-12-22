@@ -48,6 +48,7 @@ public static class ChatHelp
         (".rethrow", "relance la dernière grenade"),
         (".last", "retour à la position du dernier lancer"),
         (".clearnades", "supprime fumées, feux et grenades en vol"),
+        (".wh", "active ou désactive le wallhack (contours des joueurs à travers les murs)"),
         (".botplace", "déplace le bot le plus éloigné de ton équipe sur toi"),
         (".botadd", "place un bot de plus sur toi (sans déplacer les autres)"),
         (".botkick", "retire le bot le plus proche"),

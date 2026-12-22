@@ -253,6 +253,11 @@ public class HttpApiServer
                 }).ConfigureAwait(false);
                 await WriteJsonAsync(context, new { executed = cmd, mode }).ConfigureAwait(false);
             }
+            else if (path == "/debug/wallhack" && context.Request.HttpMethod == "GET")
+            {
+                var state = await RunOnMainThreadAsync(() => Wallhack.Current?.Describe()).ConfigureAwait(false);
+                await WriteJsonAsync(context, state ?? new { enabled = false }).ConfigureAwait(false);
+            }
             else if (path == "/debug/weapons" && context.Request.HttpMethod == "GET")
             {
                 // Diagnostic — arme active et armes portées par le joueur humain.

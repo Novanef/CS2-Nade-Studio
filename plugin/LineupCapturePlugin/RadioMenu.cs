@@ -78,7 +78,7 @@ public class RadioMenu
             Chat(5, "Relancer la grenade", ".rethrow"),
             Chat(6, "Dernier lancer", ".last"),
             Chat(7, "Effacer les grenades", ".clearnades"),
-            Empty(8),
+            Chat(8, "Wallhack", ".wh"),
             Go(9, "← Menu", "menu"),
         },
         Page.Bots => new[]

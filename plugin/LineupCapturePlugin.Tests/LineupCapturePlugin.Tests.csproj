@@ -25,6 +25,7 @@
     <Compile Include="..\LineupCapturePlugin\AppActions.cs" Link="AppActions.cs" />
     <Compile Include="..\LineupCapturePlugin\SpawnLocator.cs" Link="SpawnLocator.cs" />
     <Compile Include="..\LineupCapturePlugin\GrenadeWeapon.cs" Link="GrenadeWeapon.cs" />
+    <Compile Include="..\LineupCapturePlugin\FlightTimer.cs" Link="FlightTimer.cs" />
   </ItemGroup>
 
 </Project>

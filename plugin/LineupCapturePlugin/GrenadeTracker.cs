@@ -117,6 +117,23 @@ public static class BotStatsMessages
         return $"{c.Label}Flash{c.Default} : {c.Name}{botName}{c.Default} aveuglé {c.Value}{seconds} s{c.Default}";
     }
 
+    // Temps de vol d'une grenade du joueur (FlightTimer), point décimal comme Flash.
+    public static string Flight(string grenadeType, double seconds, ChatStyle? style = null)
+    {
+        var c = style ?? ChatStyle.Plain;
+        var label = grenadeType switch
+        {
+            "smoke" => "Smoke",
+            "flash" => "Flash",
+            "he" => "HE",
+            "molotov" => "Molotov",
+            "decoy" => "Decoy",
+            _ => grenadeType,
+        };
+        var value = seconds.ToString("0.00", CultureInfo.InvariantCulture);
+        return $"{c.Label}{label}{c.Default} : vol {c.Value}{value} s{c.Default}";
+    }
+
     public static string He(string botName, int damage, ChatStyle? style = null) =>
         Damage("HE", null, botName, damage, style ?? ChatStyle.Plain);
 

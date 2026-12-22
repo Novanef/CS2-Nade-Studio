@@ -115,7 +115,7 @@ public class RadioMenuTests
         Assert.Equal(new MenuEntry(5, "Relancer la grenade", MenuActionKind.Chat, ".rethrow"), menu.Press(5));
         Assert.Equal(new MenuEntry(6, "Dernier lancer", MenuActionKind.Chat, ".last"), menu.Press(6));
         Assert.Equal(new MenuEntry(7, "Effacer les grenades", MenuActionKind.Chat, ".clearnades"), menu.Press(7));
-        Assert.Equal(MenuActionKind.None, menu.Entries[3].Kind); // « Carte du lineup » retirée
+        Assert.Equal(new MenuEntry(8, "Wallhack", MenuActionKind.Chat, ".wh"), menu.Press(8));
         Assert.Equal("PRACTICE", menu.Title);
     }
 

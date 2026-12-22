@@ -15,4 +15,15 @@ public static class ChatText
             text = text[1..^1].Trim();
         return text;
     }
+
+    public const int RadioMenuReminderCount = 5;
+
+    // Rappel affiché à la connexion du joueur, répété pour ne pas passer inaperçu : le
+    // serveur ne peut pas ouvrir le menu radio lui-même (voir CLAUDE.md).
+    public static IReadOnlyList<string> OpenRadioMenuReminder(ChatStyle c)
+    {
+        // Triangles en rouge (couleur « Lethal » du style), le reste comme les stats.
+        var line = $"{c.Lethal}► {c.Default}Ouvre ton {c.Value}menu radio{c.Default} (touche radio) pour utiliser {c.Label}Nade Studio{c.Default} {c.Lethal}◄{c.Default}";
+        return Enumerable.Repeat(line, RadioMenuReminderCount).ToList();
+    }
 }

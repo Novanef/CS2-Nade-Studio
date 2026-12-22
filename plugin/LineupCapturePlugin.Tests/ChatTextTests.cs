@@ -36,4 +36,23 @@ public class ChatTextTests
     {
         Assert.Equal("", ChatText.FromSayArgs(""));
     }
+
+    [Fact]
+    public void OpenRadioMenuReminder_RepeatedFiveTimes()
+    {
+        var lines = ChatText.OpenRadioMenuReminder(ChatStyle.Plain);
+
+        Assert.Equal(5, lines.Count);
+        Assert.All(lines, l => Assert.Equal("► Ouvre ton menu radio (touche radio) pour utiliser Nade Studio ◄", l));
+    }
+
+    [Fact]
+    public void OpenRadioMenuReminder_EmphasisInColor()
+    {
+        var style = new ChatStyle("<d>", "<l>", "<v>", "<p>", "<n>", "<x>");
+
+        var line = ChatText.OpenRadioMenuReminder(style)[0];
+
+        Assert.Equal("<x>► <d>Ouvre ton <v>menu radio<d> (touche radio) pour utiliser <l>Nade Studio<d> <x>◄<d>", line);
+    }
 }

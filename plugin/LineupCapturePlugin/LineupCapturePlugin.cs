@@ -20,6 +20,8 @@ public class LineupCapturePlugin : BasePlugin
     // et cumul des dégâts de feu sur bot — logique pure dans GrenadeTracker.cs,
     // alimentée par les handlers d'événements de RegisterGrenadeEvents().
     private readonly GrenadeTracker _grenades = new();
+    private readonly FlightTimer _flights = new();
+    private readonly Wallhack _wallhack = new();
     private readonly FireDamageAggregator _fireDamage = new();
     private readonly Dictionary<int, string> _fireVictimNames = new();
 
@@ -110,6 +112,15 @@ public class LineupCapturePlugin : BasePlugin
                 Server.ExecuteCommand("exec gamemode_competitive_server.cfg");
                 // Menu radio forcément fermé à la connexion : le HUD invite à l'ouvrir.
                 _menu.MarkClosed();
+                // Rappel en chat, en plus du HUD. Différé : à la connexion, le chat du
+                // client n'est pas encore prêt et les messages seraient perdus.
+                AddTimer(5f, () =>
+                {
+                    if (!player.IsValid)
+                        return;
+                    foreach (var line in ChatText.OpenRadioMenuReminder(Chat))
+                        player.PrintToChat(" " + line);
+                });
             }
             return HookResult.Continue;
         });
@@ -117,7 +128,14 @@ public class LineupCapturePlugin : BasePlugin
         RegisterListener<Listeners.CheckTransmit>((CCheckTransmitInfoList infoList) =>
         {
             if (HideEffectsForCapture)
+            {
                 RemoveAllGrenadeEffects();
+                // Contours du wallhack absents des screenshots : non transmis au client
+                // pendant la capture, de retour dès la fin (rien à restaurer).
+                foreach (var (info, _) in infoList)
+                    foreach (var index in _wallhack.EntityIndexes())
+                        info.TransmitEntities.Remove(index);
+            }
         });
 
         // EventPlayerChat (game event "player_chat") est un événement "après coup" : il
@@ -162,6 +180,8 @@ public class LineupCapturePlugin : BasePlugin
         {
             _menu.Reset();
             _hudStatus = "";
+            _flights.Clear();
+            _wallhack.Forget();
         });
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
@@ -324,6 +344,11 @@ public class LineupCapturePlugin : BasePlugin
                 player.ExecuteClientCommandFromServer("sv_rethrow_last_grenade");
                 return HookResult.Handled; // masque le ".rethrow" du chat des autres joueurs
 
+            case ".wh":
+                var on = _wallhack.Toggle();
+                player.PrintToChat(ChatPrefix + (on ? "Wallhack activé." : "Wallhack désactivé."));
+                return HookResult.Handled;
+
             case ".clearnades":
                 Console.WriteLine($"[LineupCapturePlugin] .clearnades reçu de {player.PlayerName}");
                 Server.NextFrame(ClearGrenadesTimed); // hors du traitement de la commande, voir RemoveAllGrenadeEffects
@@ -401,6 +426,26 @@ public class LineupCapturePlugin : BasePlugin
         RegisterEventHandler<EventMolotovDetonate>((e, _) => OnDetonation(e.Userid, "molotov", e.X, e.Y, e.Z));
         RegisterEventHandler<EventDecoyStarted>((e, _) => OnDetonation(e.Userid, "decoy", e.X, e.Y, e.Z));
 
+        // Temps de vol : chronométré dès l'apparition du projectile (couvre .rethrow, qui
+        // ne déclenche pas grenade_thrown). Le lanceur n'est renseigné qu'après le spawn :
+        // vérifié au tick suivant, l'heure de lancer étant prise au spawn.
+        RegisterListener<Listeners.OnEntitySpawned>(entity =>
+        {
+            var type = FlightTimer.ProjectileType(entity.DesignerName);
+            if (type is null)
+                return;
+            var launched = Server.CurrentTime;
+            var index = entity.Index;
+            Server.NextFrame(() =>
+            {
+                var projectile = Utilities.GetEntityFromIndex<CBaseCSGrenadeProjectile>((int)index);
+                if (projectile is null || !projectile.IsValid || FlightTimer.ProjectileType(projectile.DesignerName) != type)
+                    return;
+                if (IsHuman(projectile.Thrower.Value?.OriginalController.Value))
+                    _flights.Launched(type, launched);
+            });
+        });
+
         // `.last` : position au saut + position/angle au lâcher.
         RegisterEventHandler<EventPlayerJump>((e, _) =>
         {
@@ -417,6 +462,29 @@ public class LineupCapturePlugin : BasePlugin
                 var onGround = (pawn.Flags & (uint)PlayerFlags.FL_ONGROUND) != 0;
                 _grenades.RecordThrow(ToVec3(pawn.AbsOrigin), pawn.EyeAngles.X, pawn.EyeAngles.Y, onGround, Server.CurrentTime);
             }
+            return HookResult.Continue;
+        });
+
+        // Wallhack : contour posé sur chaque joueur qui (ré)apparaît — différé, le modèle du
+        // pawn n'est pas encore défini au moment de l'événement — et retiré à sa mort ou
+        // à sa déconnexion.
+        RegisterEventHandler<EventPlayerSpawn>((e, _) =>
+        {
+            var spawned = e.Userid;
+            if (spawned is { IsValid: true } && _wallhack.Enabled)
+                AddTimer(0.2f, () => { if (spawned.IsValid) _wallhack.Attach(spawned); });
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventPlayerDeath>((e, _) =>
+        {
+            if (e.Userid is { IsValid: true } dead)
+                _wallhack.Detach(dead.Slot);
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
+        {
+            if (e.Userid is { IsValid: true } gone)
+                _wallhack.Detach(gone.Slot);
             return HookResult.Continue;
         });
 
@@ -493,6 +561,8 @@ public class LineupCapturePlugin : BasePlugin
         if (IsHuman(thrower))
         {
             _grenades.RecordDetonation(grenadeType, new Vec3(x, y, z));
+            if (_flights.Detonated(grenadeType, Server.CurrentTime) is { } flight)
+                thrower!.PrintToChat(ChatPrefix + BotStatsMessages.Flight(grenadeType, flight, Chat));
             RefreshHud(thrower!);
         }
         return HookResult.Continue;
