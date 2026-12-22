@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Installe/répare le serveur dédié CS2 + Metamod + CounterStrikeSharp + le
-    plugin LineupCapturePlugin, en encodant tous les pièges déjà documentés
+    Installe/répare le serveur dédié CS2 + Metamod + CounterStrikeSharp +
+    MultiAddonManager + CS2-Bot-Controller + le plugin LineupCapturePlugin, en encodant tous les pièges déjà documentés
     dans CLAUDE.md et docs/installation-locale.md.
 
 .DESCRIPTION
@@ -36,6 +36,18 @@
     téléchargée. Monte l'addon Workshop nadestudio (HUD + menus radio) chez le
     client. Comme CS#, à mettre à jour après chaque mise à jour de CS2.
 
+.PARAMETER BotControllerMmZip
+    Chemin vers l'archive BotController-MM-windows-<version>.zip de
+    CS2-Bot-Controller (XBribo, AGPL-3.0) déjà téléchargée : plugin Metamod
+    qui enregistre et rejoue les inputs (page Replay du menu radio). À passer
+    avec -BotControllerCssZip. Dépend de signatures mémoire du jeu : à mettre à
+    jour si le replay ne marche plus après une mise à jour de CS2.
+
+.PARAMETER BotControllerCssZip
+    Chemin vers l'archive BotController-CSS-API-<version>.zip (pont
+    CounterStrikeSharp de CS2-Bot-Controller, commandes css_record/css_replay)
+    déjà téléchargée. À passer avec -BotControllerMmZip.
+
 .PARAMETER PluginBuildDir
     Dossier de sortie de compilation du plugin (contient LineupCapturePlugin.dll),
     typiquement plugin\LineupCapturePlugin\bin\Release\net10.0\.
@@ -57,6 +69,8 @@
         -SteamCmdExe C:\steamcmd\steamcmd.exe `
         -MetamodZip C:\downloads\mmsource-2.x-windows.zip `
         -CounterStrikeSharpZip C:\downloads\counterstrikesharp-with-runtime-windows.zip `
+        -BotControllerMmZip C:\downloads\BotController-MM-windows-0.10.3.zip `
+        -BotControllerCssZip C:\downloads\BotController-CSS-API-0.10.3.zip `
         -PluginBuildDir D:\Documents\Github\CS2-Nade-Studio\plugin\LineupCapturePlugin\bin\Release\net10.0
 #>
 
@@ -70,6 +84,8 @@ param(
     [string]$MetamodZip,
     [string]$CounterStrikeSharpZip,
     [string]$MultiAddonManagerZip,
+    [string]$BotControllerMmZip,
+    [string]$BotControllerCssZip,
     [string]$PluginBuildDir,
 
     [string]$ServerCfgDir = (Join-Path $PSScriptRoot "..\server-cfg"),
@@ -214,6 +230,28 @@ if ($MultiAddonManagerZip) {
         throw "MultiAddonManagerZip introuvable : $MultiAddonManagerZip"
     }
     Expand-Archive -Path $MultiAddonManagerZip -DestinationPath $Csgo -Force
+}
+
+# --- 3c. CS2-Bot-Controller (page Replay) ---
+#     Composant séparé (AGPL-3.0), piloté par notre plugin via ses commandes
+#     seulement (voir docs/installation-locale.md). Deux archives, chacune avec
+#     un dossier racine addons\ (le .vdf est déjà dans addons\metamod\) :
+#     extraites dans csgo\. Les deux vont ensemble : le plugin Metamod fait le
+#     travail, le pont CS# expose les commandes css_record/css_replay.
+
+if ($BotControllerMmZip -or $BotControllerCssZip) {
+    Write-Step "Installation de CS2-Bot-Controller"
+    if (-not ($BotControllerMmZip -and $BotControllerCssZip)) {
+        throw "-BotControllerMmZip et -BotControllerCssZip vont ensemble (plugin Metamod + pont CounterStrikeSharp)."
+    }
+    foreach ($zip in @($BotControllerMmZip, $BotControllerCssZip)) {
+        if (-not (Test-Path $zip)) {
+            throw "Archive BotController introuvable : $zip"
+        }
+        Expand-Archive -Path $zip -DestinationPath $Csgo -Force
+    }
+} elseif (-not (Test-Path (Join-Path $AddonsDir "BotController"))) {
+    Write-Warn "CS2-Bot-Controller absent et -BotControllerMmZip/-BotControllerCssZip non fournis — la page Replay du menu radio ne fonctionnera pas."
 }
 
 # --- 4. Plugin LineupCapturePlugin ---
